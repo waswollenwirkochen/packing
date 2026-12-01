@@ -996,7 +996,7 @@
       <div class="rc-grid">${RECHERCHE.map((f) => `<div class="rc-f"><label class="dc-l">${f.h}</label>${richBox("R:" + f.k, rc[f.k], f.ph, f.h, "rc")}</div>`).join("")}</div>
       <p class="hint" style="margin:.6rem 0 0">Fett und kursiv: Text markieren und <b>F</b> / <i>K</i> tippen – oder Strg+B / Strg+I.</p>
     </section>`;
-    el.innerHTML = head + whoAmI(t) + statsHtml(t) + `
+    el.innerHTML = head + whoAmI(t) + statsHtml(t) + (PL.erinnerung ? PL.erinnerung.cardHtml(t) : "") + `
       <div class="row plan-tools no-print">
         <div class="seg"><button data-act="view" data-id="tabelle" class="${cards ? "" : "on"}">Tabelle</button><button data-act="view" data-id="karten" class="${cards ? "on" : ""}">Karten</button></div>
         <span class="muted small">${cards ? "" : "Tab = nächste Zelle · Änderungen werden automatisch gespeichert"}</span>
@@ -1222,6 +1222,7 @@
     el.innerHTML = `
       ${whoAmI(t)}
       ${before ? `<div class="card card-pad countdown-card"><b>Noch ${C.dayDiff(today, t.von)} ${C.dayDiff(today, t.von) === 1 ? "Tag" : "Tage"}</b> bis „${esc(tripName(t))}“ losgeht.</div>` : ""}
+      ${PL.erinnerung ? PL.erinnerung.soonHtml(t) : ""}
       ${PL.wetter ? PL.wetter.cardHtml(t) : ""}
       ${PL.sterne ? PL.sterne.cardHtml(t) : ""}
       ${(() => {

@@ -53,6 +53,22 @@ Hinweise:
 - **Speicherplatz:** GitHub empfiehlt Repos unter etwa 1 GB. Ein Foto braucht hier rund 0,3–0,6 MB, das reicht also für ein paar tausend Fotos.
 - Kartendaten: © OpenStreetMap-Mitwirkende, Kacheln von OpenStreetMap, OpenTopoMap und Esri. Ortssuche: Nominatim.
 
+## Deadlines & Erinnerungen (Push)
+
+In der **Planung** gibt es den Kasten „Deadlines & Erinnerungen“: Fälligkeit als Datum oder „X Tage vor Abreise“, je Erinnerung beliebig viele Benachrichtigungen (wer · wie lange vorher · Uhrzeit). Bald Fälliges erscheint auch bei „Unterwegs“.
+
+Für Push-Benachrichtigungen braucht es einmalig einen kleinen Cloudflare-Worker (kostenlos, gleicher Account wie Allmende):
+
+1. Cloudflare → **Workers & Pages → Create → Worker**, Name **`urlaub-push`** → Deploy → **Edit code** → Inhalt von [`worker/push-worker.js`](worker/push-worker.js) einfügen → **Deploy**.
+2. **Storage & Databases → KV → Create namespace** `urlaub-push`.
+3. Worker `urlaub-push` → **Settings → Bindings → Add → KV namespace**: Variable name **`PUSH`**, Namespace `urlaub-push` → Speichern.
+4. Worker → **Settings → Trigger Events → Add → Cron Triggers**: `*/10 * * * *` (alle 10 Minuten).
+5. Test: `https://urlaub-push.kruemel099.workers.dev/vapid` im Browser öffnen – es sollte `{"key":"B…"}` erscheinen.
+
+Danach in der App bei „Deadlines & Erinnerungen“ auf **Einschalten** tippen – auf jedem Gerät, das Benachrichtigungen bekommen soll. Auf dem iPhone geht das nur in der installierten App (Teilen → „Zum Home-Bildschirm“, iOS 16.4 oder neuer).
+
+Der Worker speichert nur Titel, Zeitpunkt und Empfänger der offenen Erinnerungen sowie die Push-Adressen der Geräte – unter einem zufälligen Schlüssel, den nur Mitreisende kennen. Die übrigen Urlaubsdaten bleiben verschlüsselt bei GitHub.
+
 ## Als App aufs Handy
 
 Seite im Handy-Browser öffnen → Menü → **„Zum Startbildschirm hinzufügen“**. Die App startet dann direkt mit „Unterwegs“ und funktioniert dank Service Worker auch ohne Netz. Änderungen, die du offline machst, werden synchronisiert, sobald wieder Netz da ist.

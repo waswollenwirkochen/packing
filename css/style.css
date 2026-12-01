@@ -1077,3 +1077,28 @@ blockquote cite { display: block; font-size: .8rem; color: var(--ink-3); font-st
   .sky-nights li small { flex-basis: 100%; }
   .sky-kv { grid-template-columns: 1fr; gap: 0; } .sky-kv dd { margin-bottom: .35rem; }
 }
+
+/* ---------- Deadlines & Erinnerungen ---------- */
+.er-card { margin-bottom: .8rem; }
+.er-card.open .uw-rc-head { margin-bottom: .5rem; }
+.er-over-txt { color: #a9483a; }
+.i-bell { width: 1em; height: 1em; vertical-align: -.12em; }
+.er-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+.er-li { display: flex; align-items: flex-start; gap: .55rem; padding: .5rem .7rem; border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 10px; background: var(--card, #fff); }
+.er-li.er-over { border-left-color: #a9483a; background: #fbf0ec; }
+.er-li.er-soon { border-left-color: #c9952a; }
+.er-li.er-done { opacity: .6; } .er-li.er-done b { text-decoration: line-through; }
+.er-chk { padding-top: .15rem; } .er-chk input { width: 1.15rem; height: 1.15rem; accent-color: var(--forest); }
+.er-main { flex: 1; min-width: 0; display: grid; gap: .1rem; text-align: left; background: none; border: 0; padding: 0; cursor: pointer; color: inherit; font: inherit; }
+.er-when { font-size: .85rem; } .er-over .er-when { color: #a9483a; font-weight: 600; }
+.er-rules, .er-note { font-size: .78rem; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.er-done summary { cursor: pointer; font-size: .85rem; color: var(--ink-3); margin: .5rem 0 .35rem; }
+.er-tools { margin: .6rem 0 .3rem; }
+.er-sugg { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; margin-bottom: .6rem; }
+.er-push { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; padding: .55rem .7rem; border-radius: 10px; background: var(--paper-2); }
+.er-who { flex-basis: 100%; }
+.er-due { display: flex; align-items: center; gap: .5rem; margin-top: .45rem; flex-wrap: wrap; }
+.er-rules-ed { display: grid; gap: .35rem; margin: .3rem 0; }
+.er-rule { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.2fr) 6.2rem auto; gap: .35rem; align-items: center; }
+@media (max-width: 520px) { .er-rule { grid-template-columns: 1fr 1fr; } .er-rule input[type=time] { grid-column: 1; } }
+.er-bald { border-left: 4px solid #c9952a; }
