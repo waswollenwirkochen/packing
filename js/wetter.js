@@ -12,9 +12,9 @@
   const { state, $, esc, toast } = C;
 
   const MODELS = [["icon_seamless", "ICON"], ["ecmwf_ifs025", "ECMWF"], ["gfs_seamless", "GFS"]];
-  const HOURLY = "temperature_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,cape,freezing_level_height,snowfall";
+  const HOURLY = "temperature_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,cape,freezing_level_height,snowfall,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,visibility,relative_humidity_2m,dew_point_2m";
   const DAILY = "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_gusts_10m_max,uv_index_max,sunrise,sunset";
-  const CACHE_KEY = "urlaub.wetter.v1";
+  const CACHE_KEY = "urlaub.wetter.v2";
   const MAX_AGE = 60 * 60 * 1000; // nach einer Stunde neu laden
 
   // ---------- Symbole ----------
@@ -128,10 +128,15 @@
     T.forEach((tm, k) => {
       if (!tm.startsWith(iso)) return;
       const get = (v) => { const s = series(d.hourly, v, model); return s ? s[k] : null; };
-      out.push({ h: +tm.slice(11, 13), t: get("temperature_2m"), pp: get("precipitation_probability"), p: get("precipitation"), code: get("weather_code"),
+      out.push({ iso: tm.slice(0, 10), h: +tm.slice(11, 13), t: get("temperature_2m"), cc: get("cloud_cover"), low: get("cloud_cover_low"), mid: get("cloud_cover_mid"), high: get("cloud_cover_high"),
+        vis: get("visibility"), rh: get("relative_humidity_2m"), dew: get("dew_point_2m"), pp: get("precipitation_probability"), p: get("precipitation"), code: get("weather_code"),
         w: get("wind_speed_10m"), g: get("wind_gusts_10m"), cape: get("cape"), fl: get("freezing_level_height"), sn: get("snowfall") });
     });
     return out;
+  }
+  function nightHours(d, iso, from = 18, to = 9) {
+    const next = addDays(iso, 1);
+    return [...hoursOf(d, iso).filter((x) => x.h >= from), ...hoursOf(d, next).filter((x) => x.h <= to)];
   }
   function dailyOf(d, iso) {
     if (!d || !d.daily) return null;
@@ -160,6 +165,9 @@
       p: Math.max(...nums((x) => x.day.p), 0), pp: Math.max(...nums((x) => x.day.pp), 0), g: Math.max(...nums((x) => x.day.g), 0),
       uv: Math.max(...nums((x) => x.day.uv), 0), rise: dl[0].day.rise, set: dl[dl.length - 1].day.set, maxEle, minEle, per: dl
     };
+    // Nacht am Ziel (dort wird geschlafen): tiefste Temperatur zwischen 18 und 9 Uhr
+    const nh = nightHours(dl[dl.length - 1].d, iso).filter((x) => x.t != null);
+    if (nh.length) { const lo = nh.reduce((a, b) => (b.t < a.t ? b : a)); s.night = { min: lo.t, h: lo.h, rh: Math.max(...nh.map((x) => x.rh || 0)), dew: lo.dew }; }
     // Stundenverlauf: unterwegs (8–17 Uhr) wandert der Ort von Start zu Ziel
     const hrs = dl.map((x) => hoursOf(x.d, iso));
     s.hours = [];
@@ -211,6 +219,8 @@
     }
     if (s.tmax >= 32) out.push({ lvl: s.tmax >= 36 ? "hoch" : "mittel", txt: `Hitze bis ${r0(s.tmax)} °C`, src: "früh starten, viel Wasser", what: "hitze" });
     if (s.tmin <= -10) out.push({ lvl: "mittel", txt: `Strenger Frost bis ${r0(s.tmin)} °C`, src: s.maxEle ? `auf ${Math.round(s.maxEle).toLocaleString("de-DE")} m` : "", what: "frost" });
+
+    if (s.night && camping() && s.night.min <= 4) out.push({ lvl: s.night.min <= -5 ? "hoch" : s.night.min <= 0 ? "mittel" : "gering", txt: `Kalte Nacht im Zelt: bis ${r0(s.night.min)} °C (gegen ${s.night.h} Uhr)`, src: s.night.rh >= 90 ? "sehr feucht – Tau/Reif am Zelt, Schlafsack trocken halten" : "warmer Schlafsack, Mütze, warme Socken", what: "nacht" });
     if (s.uv >= 8) out.push({ lvl: "gering", txt: `Sehr hohe UV-Belastung (Index ${r0(s.uv)})`, src: "Sonnenschutz, Mittagssonne meiden", what: "uv" });
     // Lawinen: kein freier Datendienst – Hinweis + Link zum offiziellen Lagebericht
     const month = +iso.slice(5, 7);
@@ -239,6 +249,7 @@
     return `<div class="wx-day">
       <div class="wx-sum">${icon(s.code)}<div><b class="wx-temp">${r0(s.tmin)}° / ${r0(s.tmax)}°</b><span>${txt}</span></div>
         <ul class="wx-facts"><li>${IC.drop} ${r0(s.pp)} % · ${s.p ? s.p.toFixed(1).replace(".", ",") : 0} mm</li><li>${IC.wind} Böen ${r0(s.g)} km/h</li>
+        ${s.night ? `<li class="${camping() ? "wx-night" : ""}" title="tiefste Temperatur in der Nacht am Ziel">☾ Nacht ${r0(s.night.min)}°</li>` : ""}
         ${s.uv ? `<li>UV ${r0(s.uv)}</li>` : ""}${s.rise ? `<li>${IC.sunrise} ${s.rise.slice(11, 16)}–${(s.set || "").slice(11, 16)}</li>` : ""}${s.maxEle ? `<li>${IC.mount} bis ${Math.round(s.maxEle).toLocaleString("de-DE")} m</li>` : ""}</ul></div>
       ${s.per.length > 1 ? `<div class="wx-route">${s.per.map((x) => `<div class="wx-pt"><small>${esc(x.p.role)}${x.p.name ? " · " + esc(x.p.name) : ""}</small>${icon(x.day.code)}<b>${r0(x.day.tmin)}°/${r0(x.day.tmax)}°</b><small>${r0(x.day.pp)} % · ${r0(x.d.elevation)} m</small></div>`).join("")}</div>` : ""}
       ${s.hours.length ? `<div class="wx-hours" role="list">${s.hours.map((h) => `<div class="wx-h ${h.code >= 95 ? "storm" : ""}" role="listitem"><small>${h.h}</small>${icon(h.code)}<b>${r0(h.t)}°</b><small class="pp">${h.pp != null ? r0(h.pp) + "%" : ""}</small></div>`).join("")}</div>
@@ -246,6 +257,7 @@
       ${warn && warn.some((w) => w.lvl !== "info") ? `<p class="small wx-warnline">${IC.warn} ${warn.filter((w) => w.lvl !== "info").map((w) => esc(w.txt)).join(" · ")} <span class="muted">– Details unter „Unwetter & Hinweise“</span></p>` : ""}
     </div>`;
   }
+  const camping = () => { const t = C.trip() || {}; return (t.arten || []).includes("wandern") && (t.touren && t.touren.length ? t.touren : [t.tour || "zelt"]).includes("zelt"); };
   const warnLi = (w) => `<li class="lvl-${w.lvl}">${IC.warn}<div><b>${esc(w.txt)}</b>${w.src ? `<small>${esc(w.src)}</small>` : ""}${w.link ? ` <a href="${w.link[1]}" target="_blank" rel="noopener">${esc(w.link[0])}</a>` : ""}</div></li>`;
   function sec(id, title, sub, body, badge = "") {
     const open = !!ui().sec[id];
@@ -276,7 +288,7 @@
         ${sec("heute", dayName(P.days[0], 0, P.kind), placeLine(0), detailHtml(sm[0], pl[0], v.warn[0]))}
         ${sec("morgen", dayName(P.days[1], 1, P.kind), placeLine(1), detailHtml(sm[1], pl[1], v.warn[1]))}
         ${sec("drei", "Nächste 3 Tage", P.days.slice(2).map((d) => C.fmtDate(d, { weekday: "short" })).join(" · "),
-          `<ul class="wx-list">${[2, 3, 4].map((k) => { const s = sm[k]; return `<li><b>${C.fmtDate(P.days[k], { weekday: "short", day: "2-digit", month: "2-digit" })}</b>${s ? `${icon(s.code)}<span>${r0(s.tmin)}° / ${r0(s.tmax)}°</span><span class="muted">${IC.drop} ${r0(s.pp)} %</span><span class="muted">${IC.wind} ${r0(s.g)}</span>` : `<span class="muted">–</span>`}<small class="muted">${pl[k] ? esc(pl[k].label) : ""}</small></li>`; }).join("")}</ul>`)}
+          `<ul class="wx-list">${[2, 3, 4].map((k) => { const s = sm[k]; return `<li><b>${C.fmtDate(P.days[k], { weekday: "short", day: "2-digit", month: "2-digit" })}</b>${s ? `${icon(s.code)}<span>${r0(s.tmin)}° / ${r0(s.tmax)}°</span><span class="muted" title="Nacht">☾ ${s.night ? r0(s.night.min) + "°" : "–"}</span><span class="muted">${IC.drop} ${r0(s.pp)} %</span><span class="muted">${IC.wind} ${r0(s.g)}</span>` : `<span class="muted">–</span>`}<small class="muted">${pl[k] ? esc(pl[k].label) : ""}</small></li>`; }).join("")}</ul>`)}
         ${sec("warn", "Unwetter & Hinweise", "heute und morgen auf der geplanten Route",
           (v.warn[0].length || v.warn[1].length ? [0, 1].map((k) => v.warn[k].length ? `<h4 class="form-sub">${dayName(P.days[k], k, P.kind)}</h4><ul class="wx-warn">${v.warn[k].map(warnLi).join("")}</ul>` : "").join("")
             : `<p class="small">Keine Unwetter in Sicht – laut ${MODELS.length} Wettermodellen.</p>`)
@@ -327,6 +339,7 @@
   });
 
   PL.wetter = {
+    api: { placesFor, fetchPoints, nightHours, hoursOf, dataOf, pkey, icon, IC, WMO, addDays },
     cardHtml,
     after(t) { if (ui().open && (!view || view.tid !== t.id || Date.now() - (view.stand || 0) > MAX_AGE)) refresh(t); else redraw(); }
   };

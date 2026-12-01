@@ -1009,12 +1009,12 @@ blockquote cite { display: block; font-size: .8rem; color: var(--ink-3); font-st
 .wx-h.storm { border-color: #b65a2e; background: #fbefe8; }
 .wx-h .pp { color: var(--sky, #557a90); }
 .wx-list { list-style: none; margin: 0; padding: 0; }
-.wx-list li { display: grid; grid-template-columns: 6.5rem auto 5.5rem 4.5rem 4rem 1fr; align-items: center; gap: .5rem; padding: .35rem 0; border-bottom: 1px solid var(--line); font-size: .88rem; }
+.wx-list li { display: grid; grid-template-columns: 6.5rem auto 5.5rem 3.5rem 4.5rem 4rem 1fr; align-items: center; gap: .5rem; padding: .35rem 0; border-bottom: 1px solid var(--line); font-size: .88rem; }
 .wx-list li:last-child { border-bottom: 0; }
 .wx-list li small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wx-list .wx-i { width: 1.4em; height: 1.4em; }
 .wx-list .muted .wx-i { width: 1em; height: 1em; }
-@media (max-width: 560px) { .wx-list li { grid-template-columns: 5.6rem auto 1fr auto; } .wx-list li > :nth-child(5), .wx-list li small { display: none; } }
+@media (max-width: 560px) { .wx-list li { grid-template-columns: 5.6rem auto 1fr auto auto; } .wx-list li > :nth-child(6), .wx-list li small { display: none; } }
 .wx-warn { list-style: none; margin: .3rem 0 .6rem; padding: 0; display: flex; flex-direction: column; gap: .4rem; }
 .wx-warn li { display: flex; gap: .55rem; align-items: flex-start; padding: .5rem .65rem; border-radius: 10px; background: #f6f1e6; border-left: 4px solid #c9b48a; font-size: .88rem; }
 .wx-warn li > div { display: flex; flex-direction: column; }
@@ -1026,3 +1026,54 @@ blockquote cite { display: block; font-size: .8rem; color: var(--ink-3); font-st
 .wx-warn .lvl-info { background: #eef3f6; border-left-color: var(--sky, #557a90); } .wx-warn .lvl-info .wx-i { color: var(--sky, #557a90); }
 .wx-warn.mini { margin-top: .6rem; }
 .wx-warnline { display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; margin: .5rem 0 0; color: #9a4a22; } .wx-warnline .wx-i { width: 1.1em; height: 1.1em; }
+.wx-facts .wx-night { color: #3d4f9a; font-weight: 700; }
+
+/* ---------- Sterne & Himmel ---------- */
+.uw-sky { margin-bottom: .8rem; }
+.uw-sky.open .uw-rc-head { margin-bottom: .5rem; }
+.uw-sky .moon-svg { vertical-align: middle; flex: none; }
+.wx-place .wx-i { width: 1.1em; height: 1.1em; }
+.sky-rate { display: inline-block; padding: 0 .5rem; border-radius: 999px; font-size: .75rem; font-weight: 700; line-height: 1.6; color: #fff; }
+.sky-rate.r4, .sky-ratebox.r4 { --rc: #2f7d4f; } .sky-rate.r3, .sky-ratebox.r3 { --rc: #4f7f2a; }
+.sky-rate.r2, .sky-ratebox.r2 { --rc: #b0832a; } .sky-rate.r1, .sky-ratebox.r1 { --rc: #a9483a; }
+.sky-rate { background: var(--rc); }
+.sky-ratebox { display: grid; gap: .1rem; padding: .7rem .9rem; border-radius: 12px; background: #1d2145; color: #eef0ff; border-left: 5px solid var(--rc); margin-bottom: .7rem; }
+.sky-ratebox span { font-size: .78rem; opacity: .8; } .sky-ratebox b { font-size: 1.25rem; } .sky-ratebox small { opacity: .85; }
+.sky-hours { display: flex; gap: 2px; overflow-x: auto; padding-bottom: .2rem; }
+.sh { flex: 1 0 1.7rem; display: grid; justify-items: center; gap: 2px; padding: .25rem 0; border-radius: 6px; font-size: .66rem; color: var(--ink-3); }
+.sh.dark { background: #1d2145; color: #cfd3f5; }
+.sh-bar { width: 60%; height: 42px; background: rgba(127,127,127,.15); border-radius: 3px; display: flex; align-items: flex-end; overflow: hidden; }
+.sh-bar i { display: block; width: 100%; background: #9aa3b8; }
+.sh.dark .sh-bar i { background: #c9cee6; }
+.sky-moon { display: flex; align-items: center; gap: .8rem; margin: .4rem 0 .5rem; }
+.sky-moon div { display: grid; } .sky-moon span { color: var(--ink-3); font-size: .85rem; }
+.sky-kv { display: grid; grid-template-columns: max-content 1fr; gap: .25rem .8rem; margin: 0; font-size: .88rem; }
+.sky-kv dt { color: var(--ink-3); } .sky-kv dd { margin: 0; }
+.sky-notes { font-size: .85rem; color: #8a5a1c; margin: .5rem 0 0; }
+.sky-nights li { grid-template-columns: 6.5rem 5.5rem 7rem 1fr 4.5rem !important; }
+.sky-nights li small { grid-column: 1 / -1; }
+.sky-times { display: flex; gap: .3rem; flex-wrap: wrap; }
+.sky-list { display: grid; gap: .35rem; }
+.sky-item { border: 1px solid var(--line); border-radius: 10px; background: var(--card, #fff); }
+.sky-item.off { opacity: .6; }
+.sky-item summary { display: flex; align-items: center; gap: .6rem; padding: .5rem .7rem; cursor: pointer; list-style: none; }
+.sky-item summary::-webkit-details-marker { display: none; }
+.sk-ic { flex: none; display: grid; place-items: center; width: 1.8rem; }
+.sk-ic .wx-i { width: 1.4em; height: 1.4em; }
+.pl-dot { width: .95rem; height: .95rem; border-radius: 50%; display: inline-block; box-shadow: inset -2px -2px 3px rgba(0,0,0,.25); }
+.sk-main { flex: 1; min-width: 0; display: grid; } .sk-main small { color: var(--ink-3); font-size: .76rem; }
+.sk-pos { display: grid; text-align: right; font-size: .8rem; white-space: nowrap; } .sk-pos small { color: var(--ink-3); }
+.wow { color: #c9952a; font-size: .7rem; letter-spacing: -1px; margin-left: .2rem; font-weight: 400; } .wow i { color: rgba(127,127,127,.3); font-style: normal; }
+.sky-body { padding: 0 .8rem .7rem; font-size: .87rem; } .sky-body p { margin: .35rem 0; }
+.sky-warn { color: #a9483a; }
+.gears { display: grid; gap: .35rem; margin: .5rem 0; }
+.gear { display: flex; gap: .5rem; } .gear .g-ic { color: var(--ink-3); } .gear .wx-i { width: 1.25em; height: 1.25em; }
+.gear div { display: grid; } .gear span { color: var(--ink-2, inherit); }
+.sky-facts { margin: .3rem 0 0; padding-left: 1.1rem; color: var(--ink-3); font-size: .82rem; }
+.sky-off { margin-top: .5rem; } .sky-off summary { cursor: pointer; font-size: .85rem; color: var(--ink-3); margin-bottom: .35rem; }
+@media (max-width: 640px) {
+  .sky-nights li { display: flex !important; flex-wrap: wrap; gap: .2rem .6rem; align-items: center; }
+  .sky-nights li > * { display: inline-flex !important; align-items: center; gap: .25rem; }
+  .sky-nights li small { flex-basis: 100%; }
+  .sky-kv { grid-template-columns: 1fr; gap: 0; } .sky-kv dd { margin-bottom: .35rem; }
+}
