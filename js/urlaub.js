@@ -1222,6 +1222,7 @@
     el.innerHTML = `
       ${whoAmI(t)}
       ${before ? `<div class="card card-pad countdown-card"><b>Noch ${C.dayDiff(today, t.von)} ${C.dayDiff(today, t.von) === 1 ? "Tag" : "Tage"}</b> bis „${esc(tripName(t))}“ losgeht.</div>` : ""}
+      ${PL.wetter ? PL.wetter.cardHtml(t) : ""}
       ${(() => {
         const allgOpen = !!(state.ui.allgOpen || {})[t.id], nf = files.filter((f) => !f.tag).length;
         const sum = [t.allgemein ? firstLine(t.allgemein).slice(0, 70) + (String(t.allgemein).length > 70 || String(t.allgemein).includes("\n") ? " …" : "") : "", nf ? `${nf} ${nf === 1 ? "Datei" : "Dateien"}` : ""].filter(Boolean).join(" · ");
@@ -1245,6 +1246,7 @@
         </section>`;
       }).join("")}</div>`;
     refreshOffline(t);
+    if (PL.wetter) PL.wetter.after(t);
     if (ti >= 0 && uwScrolled !== t.id) {
       uwScrolled = t.id;
       setTimeout(() => { const x = document.getElementById("uw-" + t.plan[ti].id); if (x) x.scrollIntoView({ behavior: "smooth", block: "start" }); }, 80);

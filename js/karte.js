@@ -150,12 +150,14 @@
       if (d >= 5) { up += d; ref = p.ele; } else if (d <= -5) { down -= d; ref = p.ele; }
     }
     const times = P.map((p) => p.time).filter((x) => x);
+    const eles = P.map((p) => p.ele).filter((x) => x != null && isFinite(x));
     const step = Math.max(1, Math.ceil(P.length / 400));
     const nameEl = doc.getElementsByTagName("name")[0];
     return {
       name: nameEl ? nameEl.textContent.trim() : "",
       km: Math.round(dist / 100) / 10, hoch: Math.round(up), runter: Math.round(down),
       dauerMin: times.length > 1 ? Math.round((times[times.length - 1] - times[0]) / 60000) : 0,
+      maxEle: eles.length ? Math.round(Math.max(...eles)) : null,
       pts: P.filter((_, i) => i % step === 0 || i === P.length - 1).map((p) => [Math.round(p.lat * 1e5) / 1e5, Math.round(p.lon * 1e5) / 1e5])
     };
   }
@@ -167,7 +169,7 @@
     if (old) { U.dropBlob(t, old.fileId); t.tracks = t.tracks.filter((x) => x !== old); }
     const fileId = uid() + uid();
     try { await U.putBlob(t, fileId, new TextEncoder().encode(text)); } catch (e) { return toast(e.message); }
-    t.tracks.push({ id: uid() + uid(), fileId, tag: tag || "", name: g.name || file.name.replace(/\.gpx$/i, ""), datei: file.name, km: g.km, hoch: g.hoch, runter: g.runter, dauerMin: g.dauerMin, pts: g.pts });
+    t.tracks.push({ id: uid() + uid(), fileId, tag: tag || "", name: g.name || file.name.replace(/\.gpx$/i, ""), datei: file.name, km: g.km, hoch: g.hoch, runter: g.runter, dauerMin: g.dauerMin, maxEle: g.maxEle, pts: g.pts });
     const r = tag && t.plan.find((x) => x.id === tag);
     if (r) {
       if (!r.km) r.km = String(g.km).replace(".", ",");
@@ -193,6 +195,7 @@
     if (U.isShared(t.id)) U.syncAll({ only: t.id });
   }
   // Baustein für den Tagesdialog der Planung
+  PL.geo = { geocode };
   PL.gpx = {
     rowHtml(t, rid) {
       const tr = (t.tracks || []).find((x) => x.tag === rid);
