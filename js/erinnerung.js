@@ -21,12 +21,13 @@
   // Vorschläge: [Titel, Tage vor Abreise, Erinnerungen (Tage vorher)]
   const VORSCHLAG = [
     ["Flüge buchen", 90, [14, 0]], ["Unterkunft buchen", 60, [14, 0]], ["Ausweis/Reisepass prüfen", 60, [7]],
-    ["Mietwagen buchen", 30, [7, 0]], ["Reiseversicherung abschließen", 30, [7]], ["Ausrüstung abholen", 7, [1, 0]], ["Online einchecken", 1, [0]]
+    ["Mietwagen buchen", 30, [7, 0]], ["Reiseversicherung abschließen", 30, [7]], ["Ausrüstung abholen", 7, [1, 0]], ["Online einchecken", 1, [0]],
+    ["Ausrüstung zurückbringen", 1, [0], "nach"], ["Kosten abrechnen", 3, [0], "nach"]
   ];
 
   const list = (t) => (t.erinnerungen ||= []);
   const today = () => C.todayISO();
-  const dueOf = (t, e) => (e.art === "vor" ? (t.von ? C.addDays(t.von, -(+e.tage || 0)) : null) : e.datum || null);
+  const dueOf = (t, e) => (e.art === "vor" ? (t.von ? C.addDays(t.von, -(+e.tage || 0)) : null) : e.art === "nach" ? (t.bis || t.von ? C.addDays(t.bis || t.von, +e.tage || 0) : null) : e.datum || null);
   const fmt = (iso) => C.fmtDate(iso, { weekday: "short", day: "numeric", month: "short" });
   function rel(iso) {
     const d = C.dayDiff(today(), iso);
@@ -141,7 +142,7 @@
   }
   function li(t, e) {
     const s = stat(t, e), d = dueOf(t, e);
-    const when = e.erledigt ? `erledigt${e.erledigt.von ? " von " + esc(pname(t, C.person(t, e.erledigt.von)) || "") : ""}` : d ? `${s === "over" ? "überfällig · " : ""}bis ${fmt(d)} <span class="muted">(${rel(d)})</span>` : `<span class="muted">${e.art === "vor" ? e.tage + " Tage vor Abreise – Reisedatum fehlt" : "ohne Datum"}</span>`;
+    const when = e.erledigt ? `erledigt${e.erledigt.von ? " von " + esc(pname(t, C.person(t, e.erledigt.von)) || "") : ""}` : d ? `${s === "over" ? "überfällig · " : ""}bis ${fmt(d)} <span class="muted">(${rel(d)})</span>` : `<span class="muted">${e.art === "vor" ? e.tage + " Tage vor Abreise – Reisedatum fehlt" : e.art === "nach" ? e.tage + " Tage nach Rückkehr – Reisedatum fehlt" : "ohne Datum"}</span>`;
     return `<li class="er-li er-${s}">
       <label class="er-chk"><input type="checkbox" data-er="done" data-id="${e.id}" ${e.erledigt ? "checked" : ""} aria-label="erledigt"></label>
       <button class="er-main" data-er="edit" data-id="${e.id}"><b>${esc(e.titel)}</b><span class="er-when">${when}</span>
@@ -192,8 +193,8 @@
         <label class="field c6">Was ist zu tun?<input class="input" name="titel" required maxlength="100" value="${esc(e.titel)}" placeholder="z. B. Flüge buchen, Ausrüstung abholen"></label>
         <label class="field c6">Notiz (optional)<textarea class="input" name="notiz" rows="2" maxlength="500" placeholder="z. B. Abholung bei Globetrotter, Bestellnummer …">${esc(e.notiz || "")}</textarea></label>
         <div class="field c6"><span>Fällig</span>
-          <div class="seg" role="group"><button type="button" data-art="vor" class="${e.art === "vor" ? "on" : ""}">vor der Abreise</button><button type="button" data-art="datum" class="${e.art === "datum" ? "on" : ""}">an einem Datum</button></div>
-          <div class="er-due" data-show="vor" ${e.art === "vor" ? "" : "hidden"}><input class="input" type="number" name="tage" min="0" max="730" value="${+e.tage || 0}" style="width:6rem"> Tage vor Abreise <span class="muted" data-due></span></div>
+          <div class="seg" role="group"><button type="button" data-art="vor" class="${e.art === "vor" ? "on" : ""}">vor der Abreise</button><button type="button" data-art="nach" class="${e.art === "nach" ? "on" : ""}">nach der Rückkehr</button><button type="button" data-art="datum" class="${e.art === "datum" ? "on" : ""}">an einem Datum</button></div>
+          <div class="er-due" data-show="tage" ${e.art !== "datum" ? "" : "hidden"}><input class="input" type="number" name="tage" min="0" max="730" value="${+e.tage || 0}" style="width:6rem"> <span data-tlabel>${e.art === "nach" ? "Tage nach Rückkehr" : "Tage vor Abreise"}</span> <span class="muted" data-due></span></div>
           <div class="er-due" data-show="datum" ${e.art === "datum" ? "" : "hidden"}><input class="input" name="datum" value="${e.datum ? C.toDE(e.datum) : ""}" placeholder="TT.MM.JJJJ" inputmode="numeric" style="width:9rem"></div>
         </div>
         <div class="field c6"><span>Benachrichtigen – wer, wann, um wie viel Uhr</span><div class="er-rules-ed">${(e.regeln || []).map(rule).join("")}</div>
@@ -203,10 +204,10 @@
       foot: `${isNew ? "" : `<button class="btn danger" data-erdel>Löschen</button>`}<span class="spacer"></span><button class="btn" data-close>Abbrechen</button><button class="btn primary" type="submit" form="erForm">Speichern</button>`,
       onMount: (m) => {
         const f = $("#erForm", m); let art = e.art;
-        const upd = () => { const n = +f.tage.value || 0, x = $("[data-due]", f); x.textContent = t.von ? `→ ${fmt(C.addDays(t.von, -n))}` : "(Reisedatum fehlt noch)"; };
+        const upd = () => { const n = +f.tage.value || 0, x = $("[data-due]", f), d = dueOf(t, { art, tage: n }); $("[data-tlabel]", f).textContent = art === "nach" ? "Tage nach Rückkehr" : "Tage vor Abreise"; x.textContent = d ? `→ ${fmt(d)}` : "(Reisedatum fehlt noch)"; };
         f.tage.addEventListener("input", upd); upd();
         m.addEventListener("click", (ev) => {
-          const a = ev.target.closest("[data-art]"); if (a) { art = a.dataset.art; m.querySelectorAll("[data-art]").forEach((b) => b.classList.toggle("on", b === a)); m.querySelectorAll("[data-show]").forEach((x) => (x.hidden = x.dataset.show !== art)); return; }
+          const a = ev.target.closest("[data-art]"); if (a) { art = a.dataset.art; m.querySelectorAll("[data-art]").forEach((b) => b.classList.toggle("on", b === a)); m.querySelectorAll("[data-show]").forEach((x) => (x.hidden = (x.dataset.show === "datum") !== (art === "datum"))); upd(); return; }
           if (ev.target.closest("[data-addrule]")) { $(".er-rules-ed", f).insertAdjacentHTML("beforeend", rule({ an: C.myId(t) || "alle", vor: 1, zeit: "09:00" })); return; }
           const rm = ev.target.closest("[data-rm]"); if (rm) { rm.closest(".er-rule").remove(); return; }
           const del = ev.target.closest("[data-erdel]"); if (del && armed(del)) { t.erinnerungen = list(t).filter((x) => x.id !== e.id); closeModal(); C.commit(); }
@@ -233,7 +234,7 @@
     if (a === "done") { if (!e) return; e.erledigt = e.erledigt ? null : { von: C.myId(t) || "", am: today() }; return C.commit(); }
     if (a === "edit" && e) return edit(t, e);
     if (a === "new") return edit(t);
-    if (a === "sugg") { const v = VORSCHLAG[+b.dataset.i]; return edit(t, null, { titel: v[0], art: t.von ? "vor" : "datum", tage: v[1], regeln: v[2].map((n) => ({ an: "alle", vor: n, zeit: "09:00" })) }); }
+    if (a === "sugg") { const v = VORSCHLAG[+b.dataset.i]; return edit(t, null, { titel: v[0], art: t.von ? v[3] || "vor" : "datum", tage: v[1], regeln: v[2].map((n) => ({ an: "alle", vor: n, zeit: "09:00" })) }); }
     if (a === "on") return enable(t, b);
     if (a === "off") return disable(t);
     if (a === "test") return test(t);
