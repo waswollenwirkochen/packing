@@ -293,6 +293,53 @@
     } finally { URL.revokeObjectURL(url); }
   }
 
+  // ---------- Aufnahmezeit (EXIF bei Fotos, „mvhd“ bei Videos) ----------
+  const pad2 = (n) => String(n).padStart(2, "0");
+  const localISO = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+  function tiffDate(b, s) {
+    const le = b[s] === 0x49 && b[s + 1] === 0x49;
+    if (!le && !(b[s] === 0x4d && b[s + 1] === 0x4d)) return null;
+    const dv = new DataView(b.buffer, b.byteOffset, b.byteLength), ok = (o, n) => s + o + n <= b.length;
+    const u16 = (o) => dv.getUint16(s + o, le), u32 = (o) => dv.getUint32(s + o, le);
+    const ifd = (off) => { const out = {}; if (!ok(off, 2)) return out; const n = u16(off); for (let k = 0; k < n && k < 300; k++) { const e = off + 2 + k * 12; if (!ok(e, 12)) break; out[u16(e)] = { count: u32(e + 4), val: u32(e + 8) }; } return out; };
+    const str = (e) => { let r = ""; for (let k = 0; k < Math.min(e.count, 19) && s + e.val + k < b.length; k++) r += String.fromCharCode(b[s + e.val + k]); return r; };
+    const i0 = ifd(u32(4)); let d = null;
+    if (i0[0x8769]) { const ex = ifd(i0[0x8769].val); const e = ex[0x9003] || ex[0x9004]; if (e) d = str(e); }
+    if (!d && i0[0x0132]) d = str(i0[0x0132]);
+    const m = d && d.match(/^(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)/);
+    return m && m[1] !== "0000" ? `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}` : null;
+  }
+  function exifDate(b) {
+    for (let i = 0; i < b.length - 12; i++) {
+      if (b[i] === 0x45 && b[i + 1] === 0x78 && b[i + 2] === 0x69 && b[i + 3] === 0x66 && b[i + 4] === 0 && b[i + 5] === 0) { try { const r = tiffDate(b, i + 6); if (r) return r; } catch { /* weiter suchen */ } }
+    }
+    return null;
+  }
+  function mvhdDate(b) {
+    const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    for (let i = 4; i < b.length - 20; i++) {
+      if (b[i] === 0x6d && b[i + 1] === 0x76 && b[i + 2] === 0x68 && b[i + 3] === 0x64) {
+        const secs = b[i + 4] === 1 ? Number(dv.getBigUint64(i + 8)) : dv.getUint32(i + 8);
+        const ms = (secs - 2082844800) * 1000;
+        if (ms > 946684800000 && ms < Date.now() + 864e5) return localISO(new Date(ms));
+      }
+    }
+    return null;
+  }
+  async function captureTime(f) {
+    try {
+      if (isVideoFile(f)) {
+        const head = new Uint8Array(await f.slice(0, 2 << 20).arrayBuffer());
+        return mvhdDate(head) || (f.size > 2 << 20 ? mvhdDate(new Uint8Array(await f.slice(Math.max(0, f.size - (8 << 20))).arrayBuffer())) : null);
+      }
+      return exifDate(new Uint8Array(await f.slice(0, 1 << 20).arrayBuffer()));
+    } catch { return null; }
+  }
+  // chronologisch: Aufnahmezeit, sonst Dateiname (Kamera-Nummer IMG_1234), sonst Hochladezeit
+  const coll = new Intl.Collator("de", { numeric: true });
+  const byShot = (a, b) => (a.aufnahme && b.aufnahme ? a.aufnahme.localeCompare(b.aufnahme) : 0) || coll.compare(a.name || "", b.name || "") || (a.am || "").localeCompare(b.am || "");
+  const chrono = (l) => l.slice().sort(byShot);
+
   async function addPhotos(t, files, ort) {
     const media = [...files].filter((f) => f.type.startsWith("image/") || isVideoFile(f) || /\.(jpe?g|png|webp|heic)$/i.test(f.name));
     if (!media.length) return toast("Keine Fotos oder Videos gefunden.");
@@ -301,6 +348,7 @@
       try {
         const id = uid() + uid();
         const meta = { id, ort: ort || "", name: f.name, von: C.myId(t) || "", am: new Date(f.lastModified || Date.now()).toISOString() };
+        const shot = await captureTime(f); if (shot) meta.aufnahme = shot;
         if (isVideoFile(f)) {
           toast(`Bereite Video ${ok + 1} von ${media.length} vor …`);
           const poster = await videoPoster(f);
@@ -665,7 +713,7 @@
   const tile = (f) => `<button class="jg-tile ${isVideo(f) ? "is-video" : ""} ${sel.ids.has(f.id) ? "sel" : ""}" data-photo="${f.id}" data-ar="${f.w && f.h ? (f.w / f.h).toFixed(3) : 1.5}" title="${esc(f.name || "")}"><img data-thumb="${f.id}" alt="${esc(f.name || "")}" loading="lazy">${isVideo(f) ? `<span class="vid-badge">▶ ${fmtDauer(f.dauer)}</span>` : ""}<span class="sel-check" aria-hidden="true">✓</span></button>`;
   function fotoList(t) {
     const flt = state.ui.fotoFilter || "alle";
-    return (t.fotos || []).filter((f) => flt === "alle" || (flt === "_" ? !legOf(t, f) : legOf(t, f) === flt)).sort((a, b) => (a.am || "").localeCompare(b.am || ""));
+    return (t.fotos || []).filter((f) => flt === "alle" || (flt === "_" ? !legOf(t, f) : legOf(t, f) === flt)).sort(byShot);
   }
   function fotosHtml(t) {
     const flt = state.ui.fotoFilter || "alle";
@@ -675,7 +723,7 @@
     const ls = legs(t);
     // Bei „Alle“: Abschnitte je Etappe (in Reihenfolge der Route), sonst eine Galerie
     const sections = flt === "alle"
-      ? (all.length ? [...ls.map((l) => [legName(t, l.id), all.filter((f) => legOf(t, f) === l.id), l.id]), ["Reise allgemein", all.filter((f) => !legOf(t, f)), ""]] : [])
+      ? (all.length ? [...ls.map((l) => [legName(t, l.id), chrono(all.filter((f) => legOf(t, f) === l.id)), l.id]), ["Reise allgemein", chrono(all.filter((f) => !legOf(t, f))), ""]] : [])
       : [[null, fotoList(t), flt === "_" ? "" : flt]];
     return `${U.whoAmI(t)}
       <div class="foto-tools" data-fdrop>
@@ -878,7 +926,7 @@
     v.addEventListener("click", (e) => {
       if (e.target.closest("[data-cancelmode]")) return setMode(null);
       const mp = e.target.closest("[data-mapph]");
-      if (mp) { const [tid, oid, fid] = mp.dataset.mapph.split(":"); const t = state.trips[tid]; if (t) openPhoto(t, fid, (t.fotos || []).filter((f) => baseOid(f.ort) === oid)); return; }
+      if (mp) { const [tid, oid, fid] = mp.dataset.mapph.split(":"); const t = state.trips[tid]; if (t) openPhoto(t, fid, chrono((t.fotos || []).filter((f) => baseOid(f.ort) === oid))); return; }
       const pf = e.target.closest("[data-popfotos]");
       if (pf) { e.preventDefault(); const [tid, oid] = pf.dataset.popfotos.split(":"); state.ui.mapTrip = tid; state.ui.mapDetail = "fotos"; state.ui.fotoFilter = oid; renderSide(); draw(); return; }
       if (suppressClick && e.target.closest(".jg-tile")) return;
