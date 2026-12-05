@@ -27,12 +27,33 @@
   };
   const colorOf = (t) => { const ids = Object.keys(state.trips).sort(); return COLORS[Math.max(0, ids.indexOf(t.id)) % COLORS.length]; };
   // Etappe = Weg zum Ort: „Berlin → Glasgow“; der erste Ort ist der Start
+  // Bei Wanderurlauben: mehrere Nächte an einem Ort = Ruhetag(e), eigene „Etappe“ mit ID „<ort>~r<k>“
+  const RT = "~r";
+  const baseOid = (id) => String(id || "").split(RT)[0];
+  const isWander = (t) => (t.arten || [t.art]).includes("wandern");
+  function legs(t) {
+    const out = [], w = isWander(t);
+    (t.orte || []).forEach((o) => {
+      out.push({ id: o.id, o });
+      const n = w ? (+o.naechte || 0) - 1 : 0;
+      for (let k = 1; k <= n; k++) out.push({ id: o.id + RT + k, o, rest: k, restN: n });
+    });
+    return out;
+  }
   function legName(t, oid) {
-    const orte = t.orte || []; const i = orte.findIndex((o) => o.id === oid);
+    const orte = t.orte || [], [b, k] = String(oid || "").split(RT), i = orte.findIndex((o) => o.id === b);
     if (i < 0) return "Reise allgemein";
+    if (k) { const n = (+orte[i].naechte || 0) - 1; return `${n > 1 ? k + ". " : ""}Ruhetag in ${orte[i].name}`; }
     return i === 0 ? orte[0].name : `${orte[i - 1].name} → ${orte[i].name}`;
   }
-  const legOpts = (t, cur, prefix = "") => (t.orte || []).map((o) => `<option value="${o.id}" ${o.id === cur ? "selected" : ""}>${prefix}${esc(legName(t, o.id))}</option>`).join("");
+  // Etappe eines Fotos: verwaiste Ruhetage (Nächte verringert) fallen auf den Ort zurück
+  function legOf(t, f) {
+    if (!f.ort) return "";
+    const ids = legs(t).map((l) => l.id);
+    if (ids.includes(f.ort)) return f.ort;
+    const b = baseOid(f.ort); return ids.includes(b) ? b : "";
+  }
+  const legOpts = (t, cur, prefix = "") => legs(t).map((l) => `<option value="${l.id}" ${l.id === cur ? "selected" : ""}>${prefix}${esc(legName(t, l.id))}</option>`).join("");
   const located = (t) => (t.orte || []).filter((o) => Number.isFinite(o.lat) && Number.isFinite(o.lon));
 
   // ---------- Leaflet (Kartenbibliothek, wird erst bei Bedarf geladen) ----------
@@ -472,7 +493,7 @@
       if (pts.length > 1) L.polyline(pts.map((o) => [o.lat, o.lon]), { color: col, weight: focus ? 3 : 2.5, opacity: active ? 0.85 : 0.25, dashArray: "6 7" }).on("click", () => select(t.id)).addTo(layer);
       (t.tracks || []).forEach((tr) => { if (tr.pts && tr.pts.length > 1) L.polyline(tr.pts, { color: col, weight: focus ? 5 : 3.5, opacity: active ? 0.95 : 0.3 }).bindTooltip(`${esc(tr.name)} · ${String(tr.km).replace(".", ",")} km`).on("click", () => select(t.id)).addTo(layer); });
       pts.forEach((o, i) => {
-        const nf = (t.fotos || []).filter((f) => f.ort === o.id).length;
+        const nf = (t.fotos || []).filter((f) => baseOid(f.ort) === o.id).length;
         const m = focus
           ? L.marker([o.lat, o.lon], { icon: L.divIcon({ className: "pin-num", html: `<span style="background:${col}">${i + 1}</span>`, iconSize: [26, 26], iconAnchor: [13, 13] }) })
           : L.circleMarker([o.lat, o.lon], { radius: active ? 5 : 4, color: "#fff", weight: 1.5, fillColor: col, fillOpacity: active ? 1 : 0.35 });
@@ -481,7 +502,7 @@
         m.addTo(layer);
         // geöffnete Reise: bis zu 3 Fotos der Etappe neben dem Punkt
         if (focus && state.ui.mapPhotos !== false && nf) {
-          const ph = pick("ort:" + o.id, (t.fotos || []).filter((f) => f.ort === o.id), 3);
+          const ph = pick("ort:" + o.id, (t.fotos || []).filter((f) => baseOid(f.ort) === o.id), 3);
           const html = `<div class="map-ph">${ph.map((f, k) => `<button data-mapph="${t.id}:${o.id}:${f.id}" class="${isVideo(f) ? "is-video" : ""}" style="--k:${k}"><img data-thumb="${f.id}" data-trip="${t.id}" alt=""></button>`).join("")}${nf > 3 ? `<span class="more">+${nf - 3}</span>` : ""}</div>`;
           const pm = L.marker([o.lat, o.lon], { icon: L.divIcon({ className: "map-ph-icon", html, iconSize: [0, 0], iconAnchor: [-16, 30] }), zIndexOffset: -100, keyboard: false }).addTo(layer);
           const elx = pm.getElement(); if (elx) hydrateThumbs(elx, t);
@@ -644,16 +665,17 @@
   const tile = (f) => `<button class="jg-tile ${isVideo(f) ? "is-video" : ""} ${sel.ids.has(f.id) ? "sel" : ""}" data-photo="${f.id}" data-ar="${f.w && f.h ? (f.w / f.h).toFixed(3) : 1.5}" title="${esc(f.name || "")}"><img data-thumb="${f.id}" alt="${esc(f.name || "")}" loading="lazy">${isVideo(f) ? `<span class="vid-badge">▶ ${fmtDauer(f.dauer)}</span>` : ""}<span class="sel-check" aria-hidden="true">✓</span></button>`;
   function fotoList(t) {
     const flt = state.ui.fotoFilter || "alle";
-    return (t.fotos || []).filter((f) => flt === "alle" || (flt === "_" ? !f.ort : f.ort === flt)).sort((a, b) => (a.am || "").localeCompare(b.am || ""));
+    return (t.fotos || []).filter((f) => flt === "alle" || (flt === "_" ? !legOf(t, f) : legOf(t, f) === flt)).sort((a, b) => (a.am || "").localeCompare(b.am || ""));
   }
   function fotosHtml(t) {
     const flt = state.ui.fotoFilter || "alle";
     const orte = t.orte || [];
     const all = t.fotos || [];
-    const count = (k) => all.filter((f) => (k === "_" ? !f.ort : f.ort === k)).length;
+    const count = (k) => all.filter((f) => (k === "_" ? !legOf(t, f) : legOf(t, f) === k)).length;
+    const ls = legs(t);
     // Bei „Alle“: Abschnitte je Etappe (in Reihenfolge der Route), sonst eine Galerie
     const sections = flt === "alle"
-      ? (all.length ? [...orte.map((o) => [legName(t, o.id), all.filter((f) => f.ort === o.id), o.id]), ["Reise allgemein", all.filter((f) => !f.ort || !orte.some((o) => o.id === f.ort)), ""]] : [])
+      ? (all.length ? [...ls.map((l) => [legName(t, l.id), all.filter((f) => legOf(t, f) === l.id), l.id]), ["Reise allgemein", all.filter((f) => !legOf(t, f)), ""]] : [])
       : [[null, fotoList(t), flt === "_" ? "" : flt]];
     return `${U.whoAmI(t)}
       <div class="foto-tools" data-fdrop>
@@ -661,7 +683,7 @@
         <select class="input" data-fort><option value="">zu: Reise allgemein</option>${legOpts(t, flt, "zu: ")}</select>
         <span class="small muted">Fotos & Videos – oder einfach hierher ziehen</span>
       </div>
-      ${all.length ? `<div class="foto-filter">${[["alle", `Alle (${all.length})`], ...orte.map((o) => [o.id, `${legName(t, o.id)} (${count(o.id)})`]), ["_", `Allgemein (${count("_")})`]]
+      ${all.length ? `<div class="foto-filter">${[["alle", `Alle (${all.length})`], ...ls.map((l) => [l.id, `${legName(t, l.id)} (${count(l.id)})`]), ["_", `Allgemein (${count("_")})`]]
         .map(([k, l]) => `<button class="chip chip-s ${flt === k ? "on" : ""} ${k !== "alle" && !count(k) && flt !== k ? "is-empty" : ""}" data-ffilter="${k}">${esc(l)}</button>`).join("")}</div>` : ""}
       ${all.length ? `<div class="sel-bar ${sel.on ? "on" : ""}">${sel.on
         ? `<b>${sel.ids.size} ausgewählt</b>
@@ -715,7 +737,7 @@
       if (j < 0 || j >= t.orte.length) return;
       [t.orte[i], t.orte[j]] = [t.orte[j], t.orte[i]]; return C.commit();
     }
-    if ((x = q("[data-odel]"))) { if (!armed(x, "×?")) return; t.orte = t.orte.filter((o) => o.id !== x.dataset.odel); (t.fotos || []).forEach((f) => { if (f.ort === x.dataset.odel) f.ort = ""; }); return C.commit(); }
+    if ((x = q("[data-odel]"))) { if (!armed(x, "×?")) return; t.orte = t.orte.filter((o) => o.id !== x.dataset.odel); (t.fotos || []).forEach((f) => { if (baseOid(f.ort) === x.dataset.odel) f.ort = ""; }); return C.commit(); }
     if ((x = q("[data-padd]"))) {
       const r = JSON.parse(x.dataset.padd); t.orte ||= []; t.orte.push({ id: uid() + uid(), name: r.name, naechte: 0, lat: r.lat, lon: r.lon });
       state.geo[r.name.toLowerCase()] = { lat: r.lat, lon: r.lon }; $("#pResults").innerHTML = ""; C.commit(); return fitTrip(t);
@@ -830,8 +852,7 @@
     const ids = sel.ids.has(d.id) ? [...sel.ids] : [d.id];
     const fs = (t.fotos || []).filter((x) => ids.includes(x.id) && (x.ort || "") !== d.target); if (!fs.length) return;
     fs.forEach((f) => (f.ort = d.target)); if (ids.length > 1) { sel.ids.clear(); sel.on = false; }
-    const o = (t.orte || []).find((x) => x.id === d.target);
-    toast(`${fs.length > 1 ? fs.length + " Dateien" : "Zu"} ${fs.length > 1 ? "zu " : ""}„${o ? legName(t, o.id) : "Reise allgemein"}“ verschoben.`);
+    toast(`${fs.length > 1 ? fs.length + " Dateien" : "Zu"} ${fs.length > 1 ? "zu " : ""}„${legName(t, d.target)}“ verschoben.`);
     C.commit();
   };
   window.addEventListener("pointerup", endTileDrag);
@@ -857,7 +878,7 @@
     v.addEventListener("click", (e) => {
       if (e.target.closest("[data-cancelmode]")) return setMode(null);
       const mp = e.target.closest("[data-mapph]");
-      if (mp) { const [tid, oid, fid] = mp.dataset.mapph.split(":"); const t = state.trips[tid]; if (t) openPhoto(t, fid, (t.fotos || []).filter((f) => f.ort === oid)); return; }
+      if (mp) { const [tid, oid, fid] = mp.dataset.mapph.split(":"); const t = state.trips[tid]; if (t) openPhoto(t, fid, (t.fotos || []).filter((f) => baseOid(f.ort) === oid)); return; }
       const pf = e.target.closest("[data-popfotos]");
       if (pf) { e.preventDefault(); const [tid, oid] = pf.dataset.popfotos.split(":"); state.ui.mapTrip = tid; state.ui.mapDetail = "fotos"; state.ui.fotoFilter = oid; renderSide(); draw(); return; }
       if (suppressClick && e.target.closest(".jg-tile")) return;
