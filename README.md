@@ -69,6 +69,20 @@ Danach in der App bei „Deadlines & Erinnerungen“ auf **Einschalten** tippen 
 
 Der Worker speichert nur Titel, Zeitpunkt und Empfänger der offenen Erinnerungen sowie die Push-Adressen der Geräte – unter einem zufälligen Schlüssel, den nur Mitreisende kennen. Die übrigen Urlaubsdaten bleiben verschlüsselt bei GitHub.
 
+## Hilfe & Fehler melden
+
+- Das **„i“** rechts in der Reiterleiste (und „So funktioniert's“ unten auf der Seite) erklärt alle Reiter, wie man einen Urlaub anlegt, Leute einlädt, weitere Geräte verbindet und was es mit der Verschlüsselung auf sich hat.
+- **Fehler melden:** Text und bis zu 4 Screenshots (im Browser verkleinert). Die Meldung wird mit dem öffentlichen Admin-Schlüssel verschlüsselt und als `admin/reports/<zeit>-<id>.enc` ins Daten-Repo gelegt – lesen kann sie nur der Admin, unter Einstellungen → „Fehlermeldungen“. Wer nicht angemeldet ist, kann den Text kopieren und direkt schicken.
+
+## Gipfelpass (Zugang per QR-Code)
+
+Für Einladungskarten o. Ä.: Einstellungen → **Gipfelpass** (nur Admin) → Lösungswort (Standard `GIPFEL`) → „QR-Code erzeugen“ → als SVG oder PNG herunterladen.
+
+- Der QR-Code öffnet `…#gipfel=<code>`. Im Code steckt der Zugang zum Daten-Repo, verschlüsselt mit dem Lösungswort (PBKDF2 + AES-GCM). Wer das Wort eingibt, legt sich ein **eigenes Gast-Konto** mit eigenem Passwort an (`keys/c_<id>.enc`). Eure Urlaube kann diese Person nicht lesen.
+- Neue Gast-Konten erscheinen unter „Alle Verknüpfungen“ (von „Gipfelpass“).
+- **Die Karte ist ein Schlüssel:** QR-Code + Lösungswort = Zugang. Nach einem neuen GitHub-Token funktioniert der alte QR-Code nicht mehr – einfach neu erzeugen.
+- Druckgröße: mindestens so groß, wie die App anzeigt (etwa 3,5–4 cm).
+
 ## Als App aufs Handy
 
 Seite im Handy-Browser öffnen → Menü → **„Zum Startbildschirm hinzufügen“**. Die App startet dann direkt mit „Unterwegs“ und funktioniert dank Service Worker auch ohne Netz. Änderungen, die du offline machst, werden synchronisiert, sobald wieder Netz da ist.
@@ -94,6 +108,8 @@ js/sync.js            Verschlüsselung, GitHub-Daten-Repo, Offline-Speicher, Zus
 js/app.js             Packliste, Essensplaner, Wandergerichte, gemeinsame Bausteine
 js/urlaub.js          Urlaube, Planung, Unterwegs, Kosten, Einladen, Excel
 js/karte.js           Weltkarte, Orte, GPX, Fotos, Review
+js/gipfel.js          Hilfe, Fehler melden, Gipfelpass (QR-Zugang)
+js/vendor/qrcode.js   QR-Code-Generator (Kazuhiko Arase, MIT) – nur für den Gipfelpass geladen
 data/packliste.js     Packlisten-Stammdaten (Felder oben in der Datei erklärt)
 data/rezepte.js       Zutaten-Register und Rezepte (Felder oben in der Datei erklärt)
 sw.js                 Service Worker (offline) – bei App-Updates VERSION erhöhen
@@ -106,6 +122,7 @@ manifest.webmanifest  App-Name und -Symbol für den Startbildschirm
 keys/keyring.enc               deine Urlaube und ihre Schlüssel (mit Passwort verschlüsselt)
 trips/<urlaub-id>.enc          ein Urlaub
 files/<urlaub-id>/<id>.enc     Tickets, Unterlagen, GPX-Dateien und Fotos (Foto + Vorschau „_t“)
+admin/reports/<id>.enc         Fehlermeldungen (nur für den Admin lesbar)
 ```
 
 ## Hintergründe

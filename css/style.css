@@ -1102,3 +1102,38 @@ blockquote cite { display: block; font-size: .8rem; color: var(--ink-3); font-st
 .er-rule { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.2fr) 6.2rem auto; gap: .35rem; align-items: center; }
 @media (max-width: 520px) { .er-rule { grid-template-columns: 1fr 1fr; } .er-rule input[type=time] { grid-column: 1; } }
 .er-bald { border-left: 4px solid #c9952a; }
+
+/* ---------- Hilfe · Fehler melden · Gipfelpass ---------- */
+.tabs .tab-help { margin-left: auto; border: 0; background: transparent; color: #dfe6d6; padding: .45rem .55rem; border-radius: 999px; cursor: pointer; display: inline-flex; align-items: center; }
+.tabs .tab-help:hover { background: rgba(255,255,255,.08); }
+.tabs .tab-help svg { width: 18px; height: 18px; }
+.tabs .tab-help + a.tab-icon { margin-left: 0; }
+.footer-links { margin-top: .4rem; }
+.linkish { border: 0; background: none; padding: 0; color: var(--forest); text-decoration: underline; cursor: pointer; font: inherit; }
+.help-sec { border: 1px solid var(--line); border-radius: 10px; background: var(--card); margin-bottom: .55rem; }
+.help-sec > summary { cursor: pointer; padding: .6rem .8rem; font-weight: 600; font-family: var(--font-display); }
+.help-in { padding: 0 .9rem .7rem; font-size: .92rem; line-height: 1.5; }
+.help-in p { margin: .4rem 0; }
+.help-tabs { margin: .2rem 0; display: grid; grid-template-columns: max-content 1fr; gap: .35rem .9rem; }
+.help-tabs dt { font-weight: 600; color: var(--forest); }
+.help-tabs dd { margin: 0; color: var(--ink-2); }
+@media (max-width: 520px) { .help-tabs { grid-template-columns: 1fr; } .help-tabs dd { margin-bottom: .4rem; } }
+.help-list { margin: .3rem 0; padding-left: 1.1rem; } .help-list li { margin-bottom: .35rem; }
+.bug-shots { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .5rem; }
+.bug-shot { position: relative; display: inline-block; }
+.bug-shot img { width: 84px; height: 84px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); display: block; }
+.bug-shot .icon-btn { position: absolute; top: -6px; right: -6px; background: var(--card); border: 1px solid var(--line); border-radius: 50%; width: 22px; height: 22px; line-height: 1; padding: 0; }
+.bug-row { border-top: 1px solid var(--line); padding-top: .7rem; }
+.bug-row:first-of-type { border-top: 0; }
+.bug-text { white-space: pre-wrap; margin: .3rem 0; }
+.gp-welcome { display: flex; gap: .8rem; align-items: flex-start; background: #e2edd7; border-radius: 10px; padding: .7rem .9rem; margin-bottom: .8rem; line-height: 1.5; font-size: .92rem; }
+.gp-welcome svg { width: 34px; height: 34px; flex: none; color: var(--forest); }
+.gp-gate { text-align: center; }
+.gp-peak svg { width: 56px; height: 56px; color: var(--forest); }
+.gp-word { width: 100%; max-width: 320px; text-align: center; font-size: 1.5rem; letter-spacing: .25em; text-transform: uppercase; font-family: var(--font-display); font-weight: 700; padding: .6rem; }
+.gp-shake { animation: gpShake .4s; border-color: var(--rust) !important; }
+@keyframes gpShake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+.gp-out { display: flex; gap: 1rem; align-items: flex-start; flex-wrap: wrap; }
+.gp-qr { width: 180px; flex: none; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 4px; }
+.gp-qr svg { display: block; width: 100%; height: auto; }
+.gp-out > .stack { flex: 1 1 240px; }

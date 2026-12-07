@@ -469,7 +469,8 @@
       c.reg = 1;
     }
     for (const ev of [...(cfg.regEv || [])]) {
-      await put(`admin/links/${ev.id}.${ev.typ}.enc`, ev, ev.typ === "ok" ? "Verknüpfung angenommen" : "Verknüpfung ersetzt");
+      if (ev.typ === "gast") await put(`admin/links/${ev.id}.enc`, { id: ev.id, von: ev.von || "Gipfelpass", vonId: "gipfelpass", an: ev.an, am: ev.am, fp: "–" }, "Gipfelpass-Zugang protokolliert");
+      else await put(`admin/links/${ev.id}.${ev.typ}.enc`, ev, ev.typ === "ok" ? "Verknüpfung angenommen" : "Verknüpfung ersetzt");
       cfg.regEv = cfg.regEv.filter((x) => x !== ev);
     }
   }
@@ -1842,6 +1843,10 @@
       return openModal({ title: "Link beschädigt", body: `<p>Der Link wurde beim Verschicken verändert. Bitte ${esc(inv.f || "die Person")}, ihn noch einmal zu schicken – am besten über „Link kopieren“ und ohne ihn zu bearbeiten.</p>`, foot: `<button class="btn primary" data-close>OK</button>` });
     }
     const ring = `keys/c_${inv.c}.enc`;
+    if (state.syncCfg && inv.g) {
+      if (state.syncCfg.ring === ring) { toast("Du bist auf diesem Gerät schon angemeldet."); return; }
+      return openModal({ title: "Schon angemeldet", body: `<p>Dieses Gerät ist bereits mit einem Konto der Urlaubsplanung verbunden. Deinen Gipfelpass-Zugang brauchst du hier nicht – öffne ihn auf einem Gerät, auf dem du noch nicht angemeldet bist.</p>`, foot: `<button class="btn primary" data-close>OK</button>` });
+    }
     if (state.syncCfg) {
       const mine = state.contacts.find((c) => c.id === inv.c);
       if (mine && !state.syncCfg.ring) { toast(`Das ist der Link, den du an ${inv.n} geschickt hast.`); return; }
@@ -1860,13 +1865,14 @@
     }
     const cfg = { o: inv.o, r: inv.r, t: inv.t, ring, invite: code };
     openModal({
-      title: `Willkommen${inv.n ? ", " + esc(inv.n) : ""}!`,
-      body: `<p>${esc(inv.f || "Jemand")} hat dich mit der Urlaubsplanung verbunden. Eure gemeinsamen Reisen erscheinen gleich hier. Du kannst die App auch für eigene Urlaube nutzen – die siehst nur du und wen du in einen Urlaub einträgst.</p>
+      title: inv.g ? "Gipfel erreicht!" : `Willkommen${inv.n ? ", " + esc(inv.n) : ""}!`,
+      body: `${inv.g ? `<p>Lege dir jetzt deinen eigenen Zugang zur Urlaubsplanung an. Deine Urlaube siehst nur du und wen du selbst einlädst – auch ${esc(inv.f || "der Gastgeber")} kann sie nicht lesen.</p>`
+          : `<p>${esc(inv.f || "Jemand")} hat dich mit der Urlaubsplanung verbunden. Eure gemeinsamen Reisen erscheinen gleich hier. Du kannst die App auch für eigene Urlaube nutzen – die siehst nur du und wen du in einen Urlaub einträgst.</p>`}
         <form id="connForm" class="form-grid">
-          <label class="field c6">Dein Name in den Reisen<input name="name" value="${esc(inv.n || "")}" required></label>
+          <label class="field c6">${inv.g ? "Dein Vorname" : "Dein Name in den Reisen"}<input name="name" value="${esc(inv.n || "")}" ${inv.g ? 'placeholder="z. B. Lena" autocomplete="given-name"' : ""} required></label>
           <label class="field c3">Passwort<input name="pass" type="password" minlength="8" required autocomplete="new-password"></label>
           <label class="field c3" data-p2>Passwort wiederholen<input name="pass2" type="password" autocomplete="new-password"></label>
-          <p class="small muted c6" id="connMsg">Das Passwort schützt deine Schlüssel. Auf weiteren Geräten öffnest du einfach diesen Link wieder und gibst es ein.</p>
+          <p class="small muted c6" id="connMsg">${inv.g ? "Das Passwort schützt deine Schlüssel und lässt sich nicht zurücksetzen – gut merken! Für weitere Geräte findest du danach unter Einstellungen „Meinen Link kopieren“." : "Das Passwort schützt deine Schlüssel. Auf weiteren Geräten öffnest du einfach diesen Link wieder und gibst es ein."}</p>
         </form>`,
       foot: `<button class="btn" data-close>Abbrechen</button><button class="btn primary" type="submit" form="connForm">Verbinden</button>`,
       onMount: async (m) => {
@@ -1907,17 +1913,24 @@
             }
             state.syncCfg = cfg;
             state.profile.name = C.niceName(f.name.value) || inv.n || "";
-            const nm = C.niceName(inv.f || "Mitreisende Person");
-            dropContacts((c) => c.id !== inv.c && norm(c.name) === norm(nm));
-            if (!state.contacts.some((c) => c.id === inv.c)) state.contacts.push({ id: inv.c, name: nm, k: inv.k, mine: false });
-            else Object.assign(state.contacts.find((c) => c.id === inv.c), { k: inv.k, mine: false });
-            cfg.regEv = [...(cfg.regEv || []), { typ: "ok", id: inv.c, name: state.profile.name || "", am: C.todayISO() }];
+            if (inv.g) {
+              // Gipfelpass: eigenes Konto ohne Verbindung zu einer Person
+              if (inv.gk && !cfg.gk) cfg.gk = inv.gk;
+              if (!existing) cfg.regEv = [...(cfg.regEv || []), { typ: "gast", id: inv.c, von: "Gipfelpass", an: state.profile.name || "", am: C.todayISO() }, { typ: "ok", id: inv.c, name: state.profile.name || "", am: C.todayISO() }];
+            } else {
+              const nm = C.niceName(inv.f || "Mitreisende Person");
+              dropContacts((c) => c.id !== inv.c && norm(c.name) === norm(nm));
+              if (!state.contacts.some((c) => c.id === inv.c)) state.contacts.push({ id: inv.c, name: nm, k: inv.k, mine: false });
+              else Object.assign(state.contacts.find((c) => c.id === inv.c), { k: inv.k, mine: false });
+              cfg.regEv = [...(cfg.regEv || []), { typ: "ok", id: inv.c, name: state.profile.name || "", am: C.todayISO() }];
+            }
             sync.broken.clear();
             Object.values(state.keys).forEach((k) => { if (k.owner === undefined) k.owner = true; });
             C.store.save(); closeModal(); toast("Verbunden – lade eure Reisen …");
             await syncAll(); location.hash = "urlaube"; C.render();
             const n = Object.keys(state.trips).length;
             toast(n ? `${n} ${n === 1 ? "Reise" : "Reisen"} geladen.` : "Verbunden.");
+            if (inv.g && PL.gipfel) PL.gipfel.welcome();
           } catch (err) { say(err.message || String(err)); }
         });
       }
@@ -1925,6 +1938,8 @@
   }
 
   function handleHash() {
+    const mg = location.hash.match(/^#gipfel=([\w-]+)/);
+    if (mg) { history.replaceState(null, "", location.pathname + location.search + "#urlaube"); setTimeout(() => PL.gipfel && PL.gipfel.open(mg[1]), 50); return true; }
     const mc = location.hash.match(/^#connect=([\w-]+)/);
     if (mc) { history.replaceState(null, "", location.pathname + location.search + "#urlaube"); setTimeout(() => handleConnect(mc[1]), 50); return true; }
     const m = location.hash.match(/^#join=([\w-]+)/);
@@ -1987,6 +2002,7 @@
         <div class="row"><button class="btn sm" data-act="unlock-forget">Hier nicht mehr anzeigen</button></div></div>` : ""}
       ${renderPeople()}
       ${isAdmin() ? renderAdmin() : ""}
+      ${PL.gipfel ? PL.gipfel.settingsCards() : ""}
       ${invited.length ? `<div class="card card-pad"><h3 class="section-title">Urlaube, zu denen du eingeladen bist</h3><ul class="plain">${invited.map(([id]) => `<li>${esc(state.trips[id] ? tripName(state.trips[id]) : id)}</li>`).join("")}</ul></div>` : ""}
       <div class="card card-pad stack">
         <h3 class="section-title">Sicherung</h3>
@@ -2029,6 +2045,7 @@
   function onSettingsClick(e) {
     const a = e.target.closest("[data-act]"); if (!a) return;
     if (onPeopleClick(a)) return;
+    if (PL.gipfel && PL.gipfel.onSettingsClick(a)) return;
     if (a.dataset.act === "unlock-forget") {
       state.ui.ignoreLocked = [...new Set([...(state.ui.ignoreLocked || []), ...sync.locked])];
       C.store.save(); return C.render();
@@ -2280,6 +2297,7 @@
   PL.views = { urlaube: renderUrlaube, plan: renderPlan, unterwegs: renderUnterwegs, kosten: renderKosten, einstellungen: renderSettings };
   PL.U = { partsOf, withMe, groupName, cfgFor, isShared, syncAll, putBlob, getBlob, dropBlob, offlineState, whoAmI, planStats, TYPEN, typName, dayLabel, dateOf,
     ensurePlan, durMin, fmtDur, num, fmtNum, money, inBase, ICONS, online, openDay, tripBadge, fmtSize, plain, firstLine, richHtml };
+  PL.acct = { handleConnect, enc64, dec64, fp, baseUrl, isAdmin, ensureAdmin, adminPub, uid: () => uid() + uid() };
   PL.init = () => {
     // leere, unbenannte Urlaube (z. B. automatisch angelegt von der alten Packliste) entfernen
     const isEmpty = (t) => !(t.name || "").trim() && !(t.ziel || "").trim() && !t.von && !(t.kosten || []).length && !(t.tickets || []).length
