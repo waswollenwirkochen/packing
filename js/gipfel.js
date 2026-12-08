@@ -1,20 +1,21 @@
 /* =========================================================
-   Hilfe · Fehler melden · Gipfelpass
+   Hilfe · Fehler melden · Einladen per QR-Code
    ---------------------------------------------------------
    - Hilfe („i“ in der Reiterleiste): erklärt Reiter, Urlaub anlegen,
      Einladen, andere Geräte, Sicherheit.
    - Fehler melden: Text + Screenshots, verschlüsselt mit dem öffentlichen
      Admin-Schlüssel nach  admin/reports/<id>.enc  – nur der Admin kann lesen.
-   - Gipfelpass: QR-Link  #gipfel=<code>  für Partykarten. Der Code enthält den
-     Zugang zum Daten-Repo, verschlüsselt mit einem Lösungswort (Standard: GIPFEL).
-     Wer das Wort kennt, legt sich ein eigenes Gast-Konto an (keys/c_<id>.enc).
+   - Einladen per QR-Code: Link  #willkommen=<code>  (alt: #gipfel=). Der Code enthält
+     den Zugang zum Daten-Repo (verschlüsselt; Version 1 zusätzlich mit Lösungswort).
+     Wer ihn öffnet, sieht zuerst die Hilfe und legt sich dann ein eigenes Konto an
+     (keys/c_<id>.enc) – ohne Verbindung zu anderen Personen.
    ========================================================= */
 (() => {
   "use strict";
   const PL = window.PL;
   const C = PL.core, S = PL.sync;
   const { state, $, $$, esc, toast, openModal, closeModal } = C;
-  const APP_VERSION = "urlaub-v49";
+  const APP_VERSION = "urlaub-v50";
 
   const ICO = {
     info: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10" cy="10" r="7.5"/><path d="M10 9v5"/><circle cx="10" cy="6.3" r=".6" fill="currentColor"/></svg>',
@@ -43,7 +44,7 @@
     const sec = (title, html, open) => `<details class="help-sec" ${open ? "open" : ""}><summary>${title}</summary><div class="help-in">${html}</div></details>`;
     return `${intro || ""}
       <p class="small muted" style="margin-top:0">Die Urlaubsplanung hilft dir, Reisen gemeinsam zu planen und unterwegs alles griffbereit zu haben – auf dem Handy auch als App und ohne Netz.</p>
-      ${sec("Was kann ich in welchem Reiter machen?", `<dl class="help-tabs">${REITER.map(([n, d]) => `<dt>${n}</dt><dd>${d}</dd>`).join("")}</dl>`, !intro)}
+      ${sec("Was kann ich in welchem Reiter machen?", `<dl class="help-tabs">${REITER.map(([n, d]) => `<dt>${n}</dt><dd>${d}</dd>`).join("")}</dl>`, true)}
       ${sec("Einen Urlaub anlegen", `<ol class="steps">
           <li>Reiter <b>Urlaube</b> → <b>„Neuer Urlaub“</b>.</li>
           <li>Ziel, Zeitraum und Mitreisende eintragen. Wichtig: Schreib deinen eigenen Namen genauso wie in den Einstellungen („So heißt du in den Reisen“).</li>
@@ -68,15 +69,20 @@
         <p class="small muted">Screenshot machen: Android meist Ein/Aus + Leiser · iPhone Seitentaste + Lauter · Windows Win + Umschalt + S · Mac Cmd + Umschalt + 4.</p>`)}
       <p class="small muted" style="margin-bottom:0">Version ${APP_VERSION}</p>`;
   }
-  function openHelp(intro) {
+  function openHelp(intro, join) {
     openModal({
       title: "So funktioniert die Urlaubsplanung",
       wide: true,
       body: helpBody(intro),
-      foot: `<button class="btn" data-bugreport>${ICO.bug} Fehler melden</button><button class="btn primary" data-close>Alles klar</button>`
+      foot: join
+        ? `<button class="btn" data-close>Erst mal umschauen</button><button class="btn primary" data-gp-join>Eigenen Zugang anlegen</button>`
+        : `<button class="btn" data-bugreport>${ICO.bug} Fehler melden</button><button class="btn primary" data-close>Alles klar</button>`
     });
   }
   function welcome() {
+    if (gp.sawHelp) {
+      return setTimeout(() => openModal({ title: "Zugang angelegt", body: `<div class="gp-welcome">${ICO.peak}<div><b>Willkommen!</b><br>Lege unter <b>Urlaube → „Neuer Urlaub“</b> deine erste Reise an. Unter Einstellungen findest du <b>„Meinen Link kopieren“</b> – damit kommst du auf weiteren Geräten an deine Urlaube. Und über „Zum Startbildschirm hinzufügen“ wird die Seite zur App. Alle Erklärungen findest du jederzeit unter dem kleinen (i).</div></div>`, foot: `<button class="btn primary" data-close>Los geht's</button>` }), 400);
+    }
     setTimeout(() => openHelp(`<div class="gp-welcome">${ICO.peak}<div><b>Willkommen auf dem Gipfel!</b><br>Dein Zugang ist angelegt. Zwei Tipps zum Start: Unter Einstellungen findest du <b>„Meinen Link kopieren“</b> – damit kommst du auf weiteren Geräten an deine Urlaube. Und über „Zum Startbildschirm hinzufügen“ wird die Seite zur App.</div></div>`), 400);
   }
 
@@ -195,28 +201,32 @@
   const normWord = (w) => String(w || "").toUpperCase().replace(/Ä/g, "AE").replace(/Ö/g, "OE").replace(/Ü/g, "UE").replace(/ß/g, "SS").replace(/[^A-Z0-9]/g, "");
   const te = new TextEncoder(), td = new TextDecoder();
   // Code = b64url( 1 Byte Version | 16 Byte Salz | AES-GCM(iv + Daten) ), Schlüssel = PBKDF2(Lösungswort, Salz)
+  // Version 1: mit Lösungswort · Version 2: ohne – dann ist der QR-Code selbst der Schlüssel
+  const NOWORD = "GIPFELPASS-OHNE-WORT";
+  const codeVersion = (code) => { try { return S.b64ToBytes(S.unb64url(code))[0]; } catch { return 0; } };
   async function makeCode(word) {
     const cfg = state.syncCfg;
+    const w = normWord(word), v = w ? 1 : 2;
     const salt = crypto.getRandomValues(new Uint8Array(16));
-    const key = await S.deriveMaster(normWord(word), S.bytesToB64(salt));
+    const key = await S.deriveMaster(w || NOWORD, S.bytesToB64(salt));
     const data = te.encode(JSON.stringify([cfg.o, cfg.r, cfg.t, state.profile.name || "", cfg.gk || ""]));
     const enc = await S.encBytes(key, data);
-    const out = new Uint8Array(1 + 16 + enc.length); out[0] = 1; out.set(salt, 1); out.set(enc, 17);
+    const out = new Uint8Array(1 + 16 + enc.length); out[0] = v; out.set(salt, 1); out.set(enc, 17);
     return S.b64url(S.bytesToB64(out));
   }
   async function openCode(code, word) {
     const raw = S.b64ToBytes(S.unb64url(code));
-    if (raw[0] !== 1 || raw.length < 40) throw new Error("bad");
-    const key = await S.deriveMaster(normWord(word), S.bytesToB64(raw.subarray(1, 17)));
+    if ((raw[0] !== 1 && raw[0] !== 2) || raw.length < 40) throw new Error("bad");
+    const key = await S.deriveMaster(raw[0] === 2 ? NOWORD : normWord(word), S.bytesToB64(raw.subarray(1, 17)));
     const [o, r, t, f, gk] = JSON.parse(td.decode(await S.decBytes(key, raw.subarray(17))));
     return { o, r, t, f, gk };
   }
-  const gipfelLink = (code) => PL.acct.baseUrl() + "#gipfel=" + code;
+  const gipfelLink = (code) => PL.acct.baseUrl() + "#willkommen=" + code;
 
   // ----- Gast: Lösungswort eingeben -----
   function openGate(code) {
     openModal({
-      title: "Gipfelpass",
+      title: "Freischalten",
       body: `<div class="gp-gate">
           <div class="gp-peak">${ICO.peak}</div>
           <p>Alle Stempel gesammelt? Die Buchstaben ergeben das <b>Lösungswort</b>. Damit schaltest du dein Geschenk frei: einen eigenen Zugang zur Urlaubsplanung.</p>
@@ -236,19 +246,27 @@
             inp.classList.remove("gp-shake"); void inp.offsetWidth; inp.classList.add("gp-shake");
             return say("Das Wort stimmt noch nicht – fehlt vielleicht noch ein Stempel?");
           }
-          closeModal();
-          const gid = PL.acct.uid(), k = S.randomKey();
-          const inv = { v: 1, o: acc.o, r: acc.r, t: acc.t, c: gid, k, n: "", f: acc.f || "", g: 1, ...(acc.gk ? { gk: acc.gk } : {}), h: await PL.acct.fp(k) };
-          PL.acct.handleConnect(PL.acct.enc64(inv));
+          closeModal(); join(acc);
         });
       }
     });
   }
-  function open(code) {
+  async function join(acc) {
+    const gid = PL.acct.uid(), k = S.randomKey();
+    const inv = { v: 1, o: acc.o, r: acc.r, t: acc.t, c: gid, k, n: "", f: acc.f || "", g: 1, ...(acc.gk ? { gk: acc.gk } : {}), h: await PL.acct.fp(k) };
+    PL.acct.handleConnect(PL.acct.enc64(inv));
+  }
+  async function open(code) {
     if (state.syncCfg) {
-      return openModal({ title: "Gipfelpass", body: `<p>Dieses Gerät ist schon mit der Urlaubsplanung verbunden – hier ist nichts mehr freizuschalten. Viel Spaß beim Planen!</p>`, foot: `<button class="btn" data-help>So funktioniert's</button><button class="btn primary" data-close>OK</button>` });
+      return openModal({ title: "Einladung", body: `<p>Dieses Gerät ist schon mit der Urlaubsplanung verbunden – hier ist nichts mehr freizuschalten. Viel Spaß beim Planen!</p>`, foot: `<button class="btn" data-help>So funktioniert's</button><button class="btn primary" data-close>OK</button>` });
     }
-    openGate(code);
+    if (codeVersion(code) !== 2) return openGate(code);
+    // ohne Lösungswort: erst Überblick, dann auf Wunsch eigener Zugang
+    if (!S.available) return openModal({ title: "Hinweis", body: `<p>Dein Browser kann hier nicht verschlüsseln – bitte die Seite über https öffnen.</p>`, foot: `<button class="btn primary" data-close>OK</button>` });
+    try { gp.pending = await openCode(code); }
+    catch { return openModal({ title: "Einladung", body: `<p>Dieser QR-Code ist nicht mehr gültig. Frag die Person, von der du ihn hast, nach einem neuen.</p>`, foot: `<button class="btn primary" data-close>OK</button>` }); }
+    gp.sawHelp = true;
+    openHelp(`<div class="gp-welcome">${ICO.peak}<div><b>Schön, dass du reinschaust!</b><br>Hier siehst du kurz, was die Urlaubsplanung kann. Wenn du sie selbst nutzen möchtest, legst du dir unten einen eigenen Zugang an – deine Urlaube siehst dann nur du und wen du einlädst.</div></div>`, true);
   }
 
   // ----- Admin: QR-Code erzeugen -----
@@ -267,7 +285,7 @@
     for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += `M${c + margin} ${r + margin}h1v1h-1z`;
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges"><rect width="${size}" height="${size}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
   }
-  const gp = { link: "", svg: "", modules: 0, word: "GIPFEL" };
+  const gp = { link: "", svg: "", modules: 0, word: "", pending: null, sawHelp: false };
   function download(name, blob) {
     try {
       const url = URL.createObjectURL(blob); const l = document.createElement("a");
@@ -275,8 +293,7 @@
     } catch { toast("Download blockiert."); }
   }
   async function makeQR() {
-    const inp = $("[data-gwort]"); const word = normWord(inp && inp.value);
-    if (word.length < 4) return toast("Bitte ein Lösungswort mit mindestens 4 Buchstaben.");
+    const word = "";
     const out = $("[data-gout]"); if (out) out.innerHTML = `<p class="small muted">Erzeuge …</p>`;
     try {
       const [qrcode, code] = await Promise.all([loadQR(), makeCode(word)]);
@@ -294,9 +311,9 @@
     out.innerHTML = `<div class="gp-out">
         <div class="gp-qr">${gp.svg}</div>
         <div class="stack" style="min-width:0">
-          <p class="small">Lösungswort: <b>${esc(gp.word)}</b> · ${gp.modules}×${gp.modules} Module. Druckgröße mindestens <b>${minMm} mm</b> Kantenlänge (inkl. weißem Rand), damit Handys ihn sicher erkennen.</p>
+          <p class="small">Wer den Code scannt, sieht zuerst „So funktioniert's“ und kann sich dann einen eigenen Zugang anlegen · ${gp.modules}×${gp.modules} Module. Druckgröße mindestens <b>${minMm} mm</b> Kantenlänge (inkl. weißem Rand), damit Handys ihn sicher erkennen.</p>
           <div class="row"><button class="btn sm primary" data-act="gp-svg">SVG (Druck)</button><button class="btn sm" data-act="gp-png">PNG</button><button class="btn sm" data-act="gp-copy">Link kopieren</button></div>
-          <p class="hint" style="line-height:1.5"><b>Die Karte ist ein Schlüssel.</b> Wer QR-Code <i>und</i> Lösungswort hat, kann sich ein eigenes Konto in deinem Daten-Repo anlegen (eure Urlaube kann diese Person nicht lesen). Neue Gast-Konten siehst du oben unter „Alle Verknüpfungen“ (von „Gipfelpass“).
+          <p class="hint" style="line-height:1.5"><b>Der QR-Code ist ein Schlüssel.</b> Wer ihn hat, kann sich ein eigenes Konto in deinem Daten-Repo anlegen (eure Urlaube kann diese Person nicht lesen). Neue Konten siehst du oben unter „Alle Verknüpfungen“ (von „QR-Einladung“). Nur gezielt weitergeben, nicht öffentlich posten.
             Erstellst du später einen neuen GitHub-Token, funktioniert dieser QR-Code nicht mehr – dann einfach neu erzeugen.</p>
         </div></div>`;
   }
@@ -309,9 +326,9 @@
   }
   function renderGipfelCard() {
     return `<div class="card card-pad stack" id="gipfelCard">
-      <h3 class="section-title">${ICO.peak} Gipfelpass <span class="badge">Admin</span></h3>
-      <p class="small muted">QR-Code für Einladungskarten: Wer ihn scannt und das Lösungswort eingibt (z. B. aus den gesammelten Stempeln), kann sich einen eigenen Zugang zur Urlaubsplanung anlegen. Du bleibst Admin.</p>
-      <div class="row" style="gap:.4rem;flex-wrap:nowrap"><input class="input" data-gwort value="${esc(gp.word)}" style="max-width:180px;text-transform:uppercase;letter-spacing:.08em" aria-label="Lösungswort"><button class="btn sm primary" data-act="gp-make">QR-Code erzeugen</button></div>
+      <h3 class="section-title">${ICO.peak} Neue Leute einladen <span class="badge">Admin</span></h3>
+      <p class="small muted">QR-Code oder Link für alle, die die Urlaubsplanung selbst nutzen möchten: Sie sehen zuerst „So funktioniert's“ und legen sich dann einen eigenen Zugang an – unabhängig von euren Reisen. Zum Verbinden mit Mitreisenden nimm weiterhin „Mitreisende verbinden“.</p>
+      <div class="row"><button class="btn sm primary" data-act="gp-make">QR-Code erzeugen</button></div>
       <div data-gout></div>
     </div>`;
   }
@@ -327,9 +344,9 @@
   function onSettingsClick(a) {
     const act = a.dataset.act;
     if (act === "gp-make") { makeQR(); return true; }
-    if (act === "gp-svg") { download(`gipfelpass-${gp.word.toLowerCase()}.svg`, new Blob([gp.svg], { type: "image/svg+xml" })); return true; }
-    if (act === "gp-png") { pngFromSvg(gp.svg).then((b) => download(`gipfelpass-${gp.word.toLowerCase()}.png`, b)).catch(() => toast("PNG konnte nicht erstellt werden.")); return true; }
-    if (act === "gp-copy") { C.copyText(gp.link, "Gipfelpass-Link kopiert."); return true; }
+    if (act === "gp-svg") { download("einladung-qr.svg", new Blob([gp.svg], { type: "image/svg+xml" })); return true; }
+    if (act === "gp-png") { pngFromSvg(gp.svg).then((b) => download("einladung-qr.png", b)).catch(() => toast("PNG konnte nicht erstellt werden.")); return true; }
+    if (act === "gp-copy") { C.copyText(gp.link, "Einladungslink kopiert."); return true; }
     if (act === "bug-load") { loadReports(true); return true; }
     if (act === "bug-done") {
       const r = (reports.rows || [])[+a.dataset.i]; if (!r) return true;
@@ -347,7 +364,8 @@
   }
   document.addEventListener("click", (e) => {
     const h = e.target.closest("[data-help]"); if (h) { e.preventDefault(); openHelp(); return; }
-    const b = e.target.closest("[data-bugreport]"); if (b) { e.preventDefault(); openReport(); }
+    const b = e.target.closest("[data-bugreport]"); if (b) { e.preventDefault(); openReport(); return; }
+    const j = e.target.closest("[data-gp-join]"); if (j && gp.pending) { e.preventDefault(); closeModal(); join(gp.pending); }
   });
 
   PL.gipfel = { open, welcome, openHelp, openReport, settingsCards, onSettingsClick, normWord, makeCode, openCode };

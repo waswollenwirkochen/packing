@@ -469,7 +469,7 @@
       c.reg = 1;
     }
     for (const ev of [...(cfg.regEv || [])]) {
-      if (ev.typ === "gast") await put(`admin/links/${ev.id}.enc`, { id: ev.id, von: ev.von || "Gipfelpass", vonId: "gipfelpass", an: ev.an, am: ev.am, fp: "–" }, "Gipfelpass-Zugang protokolliert");
+      if (ev.typ === "gast") await put(`admin/links/${ev.id}.enc`, { id: ev.id, von: ev.von || "QR-Einladung", vonId: "qr", an: ev.an, am: ev.am, fp: "–" }, "QR-Einladung protokolliert");
       else await put(`admin/links/${ev.id}.${ev.typ}.enc`, ev, ev.typ === "ok" ? "Verknüpfung angenommen" : "Verknüpfung ersetzt");
       cfg.regEv = cfg.regEv.filter((x) => x !== ev);
     }
@@ -1845,7 +1845,7 @@
     const ring = `keys/c_${inv.c}.enc`;
     if (state.syncCfg && inv.g) {
       if (state.syncCfg.ring === ring) { toast("Du bist auf diesem Gerät schon angemeldet."); return; }
-      return openModal({ title: "Schon angemeldet", body: `<p>Dieses Gerät ist bereits mit einem Konto der Urlaubsplanung verbunden. Deinen Gipfelpass-Zugang brauchst du hier nicht – öffne ihn auf einem Gerät, auf dem du noch nicht angemeldet bist.</p>`, foot: `<button class="btn primary" data-close>OK</button>` });
+      return openModal({ title: "Schon angemeldet", body: `<p>Dieses Gerät ist bereits mit einem Konto der Urlaubsplanung verbunden. Die Einladung brauchst du hier nicht – öffne sie auf einem Gerät, auf dem du noch nicht angemeldet bist.</p>`, foot: `<button class="btn primary" data-close>OK</button>` });
     }
     if (state.syncCfg) {
       const mine = state.contacts.find((c) => c.id === inv.c);
@@ -1865,7 +1865,7 @@
     }
     const cfg = { o: inv.o, r: inv.r, t: inv.t, ring, invite: code };
     openModal({
-      title: inv.g ? "Gipfel erreicht!" : `Willkommen${inv.n ? ", " + esc(inv.n) : ""}!`,
+      title: inv.g ? "Eigenen Zugang anlegen" : `Willkommen${inv.n ? ", " + esc(inv.n) : ""}!`,
       body: `${inv.g ? `<p>Lege dir jetzt deinen eigenen Zugang zur Urlaubsplanung an. Deine Urlaube siehst nur du und wen du selbst einlädst – auch ${esc(inv.f || "der Gastgeber")} kann sie nicht lesen.</p>`
           : `<p>${esc(inv.f || "Jemand")} hat dich mit der Urlaubsplanung verbunden. Eure gemeinsamen Reisen erscheinen gleich hier. Du kannst die App auch für eigene Urlaube nutzen – die siehst nur du und wen du in einen Urlaub einträgst.</p>`}
         <form id="connForm" class="form-grid">
@@ -1914,9 +1914,9 @@
             state.syncCfg = cfg;
             state.profile.name = C.niceName(f.name.value) || inv.n || "";
             if (inv.g) {
-              // Gipfelpass: eigenes Konto ohne Verbindung zu einer Person
+              // QR-Einladung: eigenes Konto ohne Verbindung zu einer Person
               if (inv.gk && !cfg.gk) cfg.gk = inv.gk;
-              if (!existing) cfg.regEv = [...(cfg.regEv || []), { typ: "gast", id: inv.c, von: "Gipfelpass", an: state.profile.name || "", am: C.todayISO() }, { typ: "ok", id: inv.c, name: state.profile.name || "", am: C.todayISO() }];
+              if (!existing) cfg.regEv = [...(cfg.regEv || []), { typ: "gast", id: inv.c, von: "QR-Einladung", an: state.profile.name || "", am: C.todayISO() }, { typ: "ok", id: inv.c, name: state.profile.name || "", am: C.todayISO() }];
             } else {
               const nm = C.niceName(inv.f || "Mitreisende Person");
               dropContacts((c) => c.id !== inv.c && norm(c.name) === norm(nm));
@@ -1938,7 +1938,7 @@
   }
 
   function handleHash() {
-    const mg = location.hash.match(/^#gipfel=([\w-]+)/);
+    const mg = location.hash.match(/^#(?:willkommen|gipfel)=([\w-]+)/);
     if (mg) { history.replaceState(null, "", location.pathname + location.search + "#urlaube"); setTimeout(() => PL.gipfel && PL.gipfel.open(mg[1]), 50); return true; }
     const mc = location.hash.match(/^#connect=([\w-]+)/);
     if (mc) { history.replaceState(null, "", location.pathname + location.search + "#urlaube"); setTimeout(() => handleConnect(mc[1]), 50); return true; }

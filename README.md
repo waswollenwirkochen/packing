@@ -74,14 +74,14 @@ Der Worker speichert nur Titel, Zeitpunkt und Empfänger der offenen Erinnerunge
 - Das **„i“** rechts in der Reiterleiste (und „So funktioniert's“ unten auf der Seite) erklärt alle Reiter, wie man einen Urlaub anlegt, Leute einlädt, weitere Geräte verbindet und was es mit der Verschlüsselung auf sich hat.
 - **Fehler melden:** Text und bis zu 4 Screenshots (im Browser verkleinert). Die Meldung wird mit dem öffentlichen Admin-Schlüssel verschlüsselt und als `admin/reports/<zeit>-<id>.enc` ins Daten-Repo gelegt – lesen kann sie nur der Admin, unter Einstellungen → „Fehlermeldungen“. Wer nicht angemeldet ist, kann den Text kopieren und direkt schicken.
 
-## Gipfelpass (Zugang per QR-Code)
+## Neue Leute einladen (QR-Code)
 
-Für Einladungskarten o. Ä.: Einstellungen → **Gipfelpass** (nur Admin) → Lösungswort (Standard `GIPFEL`) → „QR-Code erzeugen“ → als SVG oder PNG herunterladen.
+Einstellungen → **Neue Leute einladen** (nur Admin) → „QR-Code erzeugen“ → als SVG oder PNG herunterladen oder den Link kopieren.
 
-- Der QR-Code öffnet `…#gipfel=<code>`. Im Code steckt der Zugang zum Daten-Repo, verschlüsselt mit dem Lösungswort (PBKDF2 + AES-GCM). Wer das Wort eingibt, legt sich ein **eigenes Gast-Konto** mit eigenem Passwort an (`keys/c_<id>.enc`). Eure Urlaube kann diese Person nicht lesen.
-- Neue Gast-Konten erscheinen unter „Alle Verknüpfungen“ (von „Gipfelpass“).
-- **Die Karte ist ein Schlüssel:** QR-Code + Lösungswort = Zugang. Nach einem neuen GitHub-Token funktioniert der alte QR-Code nicht mehr – einfach neu erzeugen.
-- Druckgröße: mindestens so groß, wie die App anzeigt (etwa 3,5–4 cm).
+- Der QR-Code öffnet `…#willkommen=<code>`. Wer ihn öffnet, sieht zuerst „So funktioniert's“ und kann sich dann ein **eigenes Konto** mit eigenem Passwort anlegen (`keys/c_<id>.enc`) – ohne Verbindung zu anderen Personen. Eure Urlaube kann diese Person nicht lesen.
+- Neue Konten erscheinen unter „Alle Verknüpfungen“ (von „QR-Einladung“).
+- **Der QR-Code ist ein Schlüssel** zum Daten-Repo: nur gezielt weitergeben. Nach einem neuen GitHub-Token funktioniert er nicht mehr – einfach neu erzeugen.
+- Ältere Codes (`#gipfel=…`, auch mit Lösungswort) funktionieren weiterhin.
 
 ## Als App aufs Handy
 
@@ -108,8 +108,8 @@ js/sync.js            Verschlüsselung, GitHub-Daten-Repo, Offline-Speicher, Zus
 js/app.js             Packliste, Essensplaner, Wandergerichte, gemeinsame Bausteine
 js/urlaub.js          Urlaube, Planung, Unterwegs, Kosten, Einladen, Excel
 js/karte.js           Weltkarte, Orte, GPX, Fotos, Review
-js/gipfel.js          Hilfe, Fehler melden, Gipfelpass (QR-Zugang)
-js/vendor/qrcode.js   QR-Code-Generator (Kazuhiko Arase, MIT) – nur für den Gipfelpass geladen
+js/gipfel.js          Hilfe, Fehler melden, Einladen per QR-Code
+js/vendor/qrcode.js   QR-Code-Generator (Kazuhiko Arase, MIT) – nur fürs Einladen per QR-Code geladen
 data/packliste.js     Packlisten-Stammdaten (Felder oben in der Datei erklärt)
 data/rezepte.js       Zutaten-Register und Rezepte (Felder oben in der Datei erklärt)
 sw.js                 Service Worker (offline) – bei App-Updates VERSION erhöhen
