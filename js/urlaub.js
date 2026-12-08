@@ -511,7 +511,7 @@
   PL.sharedChanged = () => { clearTimeout(sync.shTimer); sync.shTimer = setTimeout(() => syncAll({ sharedOnly: true }), 1200); };
 
   // ---------- Dateien (verschlüsselte Blobs: Tickets, Fotos, GPX) ----------
-  const tripKey = (t) => state.keys[t.id] && state.keys[t.id].k;
+  const tripKey = (t) => (t.demo ? (state.demoKey ||= S.randomKey()) : state.keys[t.id] && state.keys[t.id].k);
   async function putBlob(t, fid, bytes) {
     const key = tripKey(t); if (!key) throw new Error("Für diesen Urlaub fehlt der Schlüssel.");
     const enc = await S.encBytes(key, bytes);
@@ -574,7 +574,7 @@
   // Reisen ohne eigenen Schlüssel (z. B. aus einer Importdatei) gehören mir – Schlüssel anlegen
   function ensureKeys() {
     let added = 0;
-    Object.keys(state.trips).forEach((id) => { if (!state.keys[id]) { state.keys[id] = { k: S.randomKey(), owner: true }; added++; } });
+    Object.keys(state.trips).forEach((id) => { if (!state.keys[id] && !state.trips[id].demo) { state.keys[id] = { k: S.randomKey(), owner: true }; added++; } });
     if (added) C.store.save();
     return added;
   }
@@ -708,6 +708,7 @@
   // =========================================================
   function daysUntil(iso) { return iso ? Math.round((new Date(iso + "T12:00:00") - new Date(C.todayISO() + "T12:00:00")) / 864e5) : null; }
   function tripBadge(t) {
+    if (t.demo) return `<span class="badge demo">Beispiel</span>`;
     const k = state.keys[t.id] || { owner: true };
     if (k.owner === false) return `<span class="badge shared">${ICONS.users} eingeladen</span>`;
     const mit = contactsOf(t).filter((c) => norm(c.name) !== norm(state.profile.name));
@@ -755,6 +756,7 @@
       ${!state.syncCfg && S.available ? `<div class="card card-pad hint-card"><b>Noch nicht synchronisiert.</b> Deine Urlaube liegen nur in diesem Browser. Richte das verschlüsselte Daten-Repo ein, um Urlaube mit anderen zu teilen und auf mehreren Geräten zu nutzen. <a href="#einstellungen">Jetzt einrichten →</a></div>` : ""}
       <h2 class="list-h">Anstehend</h2>
       <div class="trip-grid-list">${upcoming.map(card).join("") || `<div class="card empty">Noch kein Urlaub geplant. Leg los mit „Neuer Urlaub“.</div>`}</div>
+      ${PL.demo && !PL.demo.has() ? `<p class="demo-offer"><button class="btn sm ghost" data-demo="add">Beispiel-Urlaub ansehen</button> <span class="muted small">– eine Antarktis-Expedition zum Ausprobieren, nur auf diesem Gerät</span></p>` : ""}
       ${past.length ? `<h2 class="list-h">Vergangen</h2><div class="trip-grid-list past">${past.map(card).join("")}</div>` : ""}`;
   }
   function onUrlaubeClick(e) {
@@ -1023,14 +1025,14 @@
     // Eckdaten (Kalender, Reiseart …) übernimmt die gemeinsame Logik
     if (a.closest(".meta-box") && !["dup", "delete", "leave"].includes(a.dataset.act)) return C.onPackClick(e);
     switch (a.dataset.act) {
-      case "split": return openSplit(t);
+      case "split": return t.demo ? toast("Den Beispiel-Urlaub kann man nicht aufteilen – probier das in einem eigenen Urlaub aus.") : openSplit(t);
       case "toggle-meta": state.ui.metaOpen = !state.ui.metaOpen; return C.commit();
       case "view": state.ui.planView = a.dataset.id; return C.commit();
       case "card-toggle": { const c = state.ui.planClosed ||= {}; if (c[a.dataset.id]) delete c[a.dataset.id]; else c[a.dataset.id] = 1; return C.commit(); }
       case "cards-all": { state.ui.planClosed = {}; if (a.dataset.id === "closed") t.plan.forEach((r) => { state.ui.planClosed[r.id] = 1; }); return C.commit(); }
       case "day": return openDay(t, a.dataset.id);
       case "delrow": t.plan = t.plan.filter((r) => r.id !== a.dataset.id); return C.commit();
-      case "invite": return openInvite(t);
+      case "invite": return t.demo ? toast("Den Beispiel-Urlaub kann man nicht teilen – leg dafür einen eigenen Urlaub an.") : openInvite(t);
       case "export": return exportExcel(t);
       case "map": state.ui.mapTrip = t.id; state.ui.mapDetail = "route"; C.store.save(); location.hash = "karte"; return;
       case "print": return exportExcel(t); // Drucken = druckfertige Excel-Datei
@@ -1930,6 +1932,7 @@
             await syncAll(); location.hash = "urlaube"; C.render();
             const n = Object.keys(state.trips).length;
             toast(n ? `${n} ${n === 1 ? "Reise" : "Reisen"} geladen.` : "Verbunden.");
+            if (inv.g && PL.demo && !PL.demo.has() && !state.demoGone) PL.demo.add();
             if (inv.g && PL.gipfel) PL.gipfel.welcome();
           } catch (err) { say(err.message || String(err)); }
         });

@@ -195,7 +195,7 @@
     // Haken früher pro Gerät, jetzt pro Person
     const vals = Object.values(t.status);
     if (vals.length && vals.some((v) => typeof v === "string")) t.status = { [state.me[t.id] || "_"]: t.status };
-    if (!state.keys[t.id] && window.PL.sync.available) state.keys[t.id] = { k: window.PL.sync.randomKey(), owner: true };
+    if (!t.demo && !state.keys[t.id] && window.PL.sync.available) state.keys[t.id] = { k: window.PL.sync.randomKey(), owner: true };
     return t;
   }
   Object.values(state.trips).forEach(migrate);

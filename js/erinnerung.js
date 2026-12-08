@@ -88,7 +88,7 @@
     if (!force && localStorage.getItem(k) === h) return;
     try { const r = await api("/plan", { k: t.push.k, items }); localStorage.setItem(k, h); setPeople(t, r.people); } catch { /* später erneut */ }
   }
-  const schedule = () => { clearTimeout(timer); timer = setTimeout(() => Object.values(state.trips || {}).forEach((t) => syncPlan(t)), 2500); };
+  const schedule = () => { clearTimeout(timer); timer = setTimeout(() => Object.values(state.trips || {}).filter((t) => !t.demo).forEach((t) => syncPlan(t)), 2500); };
 
   async function enable(t, btn) {
     const me = C.myId(t);
@@ -134,6 +134,7 @@
     const d = dev(), mine = d.trips[t.id], ppl = people(t).map((p) => pname(t, C.person(t, p))).filter(Boolean);
     const who = ppl.length ? `<span class="muted small">Push aktiv bei: ${esc(ppl.join(", "))}</span>` : "";
     let main;
+    if (t.demo) return `<div class="er-push"><span class="small">Im Beispiel-Urlaub gibt es keine Push-Benachrichtigungen – in deinen eigenen Urlauben schaltest du sie hier ein.</span></div>`;
     if (!supported()) main = `<span class="small">${isIOS() && !standalone() ? "Für Benachrichtigungen auf dem iPhone die App über <b>Teilen → „Zum Home-Bildschirm“</b> installieren und von dort öffnen." : "Dieser Browser kann keine Benachrichtigungen empfangen."}</span>`;
     else if (Notification.permission === "denied") main = `<span class="small">Benachrichtigungen sind für diese Seite blockiert – bitte in den Browser- bzw. Handy-Einstellungen erlauben.</span>`;
     else if (mine && t.push && t.push.k) main = `<span class="small"><b>Benachrichtigungen an</b> – dieses Gerät gehört ${esc(pname(t, C.person(t, mine)))}.</span><span class="spacer"></span><button class="btn sm ghost" data-er="test">Test</button><button class="btn sm ghost" data-er="off">Ausschalten</button>`;

@@ -1137,3 +1137,9 @@ blockquote cite { display: block; font-size: .8rem; color: var(--ink-3); font-st
 .gp-qr { width: 180px; flex: none; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 4px; }
 .gp-qr svg { display: block; width: 100%; height: auto; }
 .gp-out > .stack { flex: 1 1 240px; }
+
+/* ---------- Beispiel-Urlaub ---------- */
+.demo-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding: .55rem .8rem; margin-bottom: .8rem; border: 1px dashed #6d8fb0; border-radius: 10px; background: #eef4f9; color: #2c4a66; font-size: .88rem; }
+.demo-bar-act { display: flex; gap: .3rem; }
+.badge.demo { background: #e3edf6; color: #2c4a66; border: 1px dashed #6d8fb0; }
+.demo-offer { margin: .6rem 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }

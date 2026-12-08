@@ -81,9 +81,9 @@
   }
   function welcome() {
     if (gp.sawHelp) {
-      return setTimeout(() => openModal({ title: "Zugang angelegt", body: `<div class="gp-welcome">${ICO.peak}<div><b>Willkommen!</b><br>Lege unter <b>Urlaube → „Neuer Urlaub“</b> deine erste Reise an. Unter Einstellungen findest du <b>„Meinen Link kopieren“</b> – damit kommst du auf weiteren Geräten an deine Urlaube. Und über „Zum Startbildschirm hinzufügen“ wird die Seite zur App. Alle Erklärungen findest du jederzeit unter dem kleinen (i).</div></div>`, foot: `<button class="btn primary" data-close>Los geht's</button>` }), 400);
+      return setTimeout(() => openModal({ title: "Zugang angelegt", body: `<div class="gp-welcome">${ICO.peak}<div><b>Willkommen!</b><br>Lege unter <b>Urlaube → „Neuer Urlaub“</b> deine erste Reise an. Unter Einstellungen findest du <b>„Meinen Link kopieren“</b> – damit kommst du auf weiteren Geräten an deine Urlaube. Und über „Zum Startbildschirm hinzufügen“ wird die Seite zur App. Alle Erklärungen findest du jederzeit unter dem kleinen (i).${PL.demo && PL.demo.has() ? ' Zum Ausprobieren liegt schon ein <b>Beispiel-Urlaub</b> bereit – eine Antarktis-Expedition, in der du alles anklicken kannst.' : ''}</div></div>`, foot: `<button class="btn primary" data-close>Los geht's</button>` }), 400);
     }
-    setTimeout(() => openHelp(`<div class="gp-welcome">${ICO.peak}<div><b>Willkommen auf dem Gipfel!</b><br>Dein Zugang ist angelegt. Zwei Tipps zum Start: Unter Einstellungen findest du <b>„Meinen Link kopieren“</b> – damit kommst du auf weiteren Geräten an deine Urlaube. Und über „Zum Startbildschirm hinzufügen“ wird die Seite zur App.</div></div>`), 400);
+    setTimeout(() => openHelp(`<div class="gp-welcome">${ICO.peak}<div><b>Willkommen auf dem Gipfel!</b><br>Dein Zugang ist angelegt. Zwei Tipps zum Start: Unter Einstellungen findest du <b>„Meinen Link kopieren“</b> – damit kommst du auf weiteren Geräten an deine Urlaube. Und über „Zum Startbildschirm hinzufügen“ wird die Seite zur App.${PL.demo && PL.demo.has() ? ' Zum Ausprobieren liegt schon ein <b>Beispiel-Urlaub</b> bereit – eine Antarktis-Expedition, in der du alles anklicken kannst.' : ''}</div></div>`), 400);
   }
 
   // =========================================================
@@ -266,7 +266,8 @@
     try { gp.pending = await openCode(code); }
     catch { return openModal({ title: "Einladung", body: `<p>Dieser QR-Code ist nicht mehr gültig. Frag die Person, von der du ihn hast, nach einem neuen.</p>`, foot: `<button class="btn primary" data-close>OK</button>` }); }
     gp.sawHelp = true;
-    openHelp(`<div class="gp-welcome">${ICO.peak}<div><b>Schön, dass du reinschaust!</b><br>Hier siehst du kurz, was die Urlaubsplanung kann. Wenn du sie selbst nutzen möchtest, legst du dir unten einen eigenen Zugang an – deine Urlaube siehst dann nur du und wen du einlädst.</div></div>`, true);
+    if (PL.demo && !PL.demo.has() && !state.demoGone) PL.demo.add();
+    openHelp(`<div class="gp-welcome">${ICO.peak}<div><b>Schön, dass du reinschaust!</b><br>Hier siehst du kurz, was die Urlaubsplanung kann. Wenn du sie selbst nutzen möchtest, legst du dir unten einen eigenen Zugang an – deine Urlaube siehst dann nur du und wen du einlädst.${PL.demo && PL.demo.has() ? ' Zum Ausprobieren liegt schon ein <b>Beispiel-Urlaub</b> bereit – eine Antarktis-Expedition, in der du alles anklicken kannst.' : ''}</div></div>`, true);
   }
 
   // ----- Admin: QR-Code erzeugen -----

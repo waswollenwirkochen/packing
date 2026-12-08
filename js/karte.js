@@ -398,6 +398,7 @@
   const coverOf = (t) => (t.cover && (t.fotos || []).find((f) => f.id === t.cover)) || null;
   const urlCache = {};
   async function photoUrl(t, fid, type = "image/jpeg") {
+    if (PL.demo && PL.demo.isDemoPhoto(fid)) return PL.demo.photo(fid);
     if (urlCache[fid]) return urlCache[fid];
     const bytes = await U.getBlob(t, fid);
     return (urlCache[fid] = URL.createObjectURL(new Blob([bytes], { type })));
