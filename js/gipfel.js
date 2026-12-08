@@ -281,7 +281,7 @@
     try {
       const [qrcode, code] = await Promise.all([loadQR(), makeCode(word)]);
       gp.link = gipfelLink(code); gp.word = word;
-      const qr = qrcode(0, "M"); qr.addData(gp.link, "Byte"); qr.make();
+      const qr = qrcode(0, "L"); qr.addData(gp.link, "Byte"); qr.make();
       gp.modules = qr.getModuleCount(); gp.svg = qrSvg(qr);
       // Gegenprobe: lässt sich der Code mit dem Wort wieder öffnen?
       await openCode(code, word);
@@ -290,7 +290,7 @@
   }
   function renderGipfelOut() {
     const out = $("[data-gout]"); if (!out || !gp.svg) return;
-    const minMm = Math.ceil((gp.modules + 8) * 0.45);
+    const minMm = Math.ceil((gp.modules + 8) * 0.35);
     out.innerHTML = `<div class="gp-out">
         <div class="gp-qr">${gp.svg}</div>
         <div class="stack" style="min-width:0">
