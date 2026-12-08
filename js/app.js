@@ -136,6 +136,11 @@
       base.module.forEach((m, i) => { if (!own.module.some((x) => x.id === m.id)) { const prev = base.module[i - 1]; const at = prev ? own.module.findIndex((x) => x.id === prev.id) : -1; own.module.splice(at + 1, 0, clone(m)); } });
       own.items.forEach((o) => { const b = base.items.find((x) => x.id === o.id); if (b && b.arten && b.arten.includes("entspannung") && o.arten && !o.arten.includes("entspannung")) o.arten.push("entspannung"); });
     }
+    if ((own.version || 1) < 7) {
+      // geschlechtsneutrale Bezeichnungen – nur, wenn der Name nicht selbst geändert wurde
+      const ren = {"badehose": ["Badehose", "Badesachen"], "bh": ["BH", "BH / Bralette"], "sport-bh": ["Sport-BH", "Sport-BH / Sport-Top"], "s-hemd": ["Hemd", "Ausgeh-Outfit"], "e-leicht": ["Leinenhemd / leichtes Kleid", "Leichtes Sommer-Outfit (z. B. Leinen)"], "badesachen-2": ["Zweite Badehose / Bikini", "Zweite Badesachen"]};
+      own.items.forEach((o) => { const r = ren[o.id]; if (r && o.name === r[0]) o.name = r[1]; });
+    }
     if ((own.version || 1) < 6) {
       // Stargazing-Modul ergänzen
       base.module.forEach((m, i) => { if (!own.module.some((x) => x.id === m.id)) { const prev = base.module[i - 1]; const at = prev ? own.module.findIndex((x) => x.id === prev.id) : -1; own.module.splice(at + 1, 0, clone(m)); } });

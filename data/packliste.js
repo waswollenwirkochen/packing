@@ -32,7 +32,7 @@
     nurBei    ["kaelte"] = nur zeigen, wenn das Modul aktiv ist
 */
 window.PACK_DATA = {
-  version: 6,
+  version: 7,
 
   phasen: [
     { id: "besorgen", name: "Vorher besorgen", info: "Einkaufen, nachfüllen, ausleihen" },
@@ -134,21 +134,21 @@ window.PACK_DATA = {
     // ---------- Kleidung ----------
     // Basics (bei jeder Reiseart)
     { id: "unterwaesche", name: "Unterwäsche", modul: "kleidung", gruppe: "Basics", menge: { basis: 1, proTag: 1, max: 6 }, mengeJe: { wandern: { basis: 2, proTag: 0.34, max: 4 } }, phase: "packen", notiz: "ab Obergrenze wird gewaschen" },
-    { id: "badehose", name: "Badehose", modul: "kleidung", gruppe: "Basics", phase: "packen", optional: true, nichtBei: ["kaelte"] },
-    { id: "bh", name: "BH", modul: "kleidung", gruppe: "Basics", menge: { basis: 1, proTag: 0.3, max: 3 }, phase: "packen", optional: true },
-    { id: "sport-bh", name: "Sport-BH", modul: "kleidung", gruppe: "Basics", menge: { basis: 1, proTag: 0.2, max: 2 }, phase: "packen", optional: true },
+    { id: "badehose", name: "Badesachen", modul: "kleidung", gruppe: "Basics", phase: "packen", optional: true, nichtBei: ["kaelte"] },
+    { id: "bh", name: "BH / Bralette", modul: "kleidung", gruppe: "Basics", menge: { basis: 1, proTag: 0.3, max: 3 }, phase: "packen", optional: true },
+    { id: "sport-bh", name: "Sport-BH / Sport-Top", modul: "kleidung", gruppe: "Basics", menge: { basis: 1, proTag: 0.2, max: 2 }, phase: "packen", optional: true },
     // Stadt
     { id: "s-socken-kurz", name: "Socken, kurz", modul: "kleidung", gruppe: "Stadt", einheit: "Paar", menge: { basis: 1, proTag: 1, max: 6 }, phase: "packen", arten: ["stadt", "entspannung"], gruppeJe: { entspannung: "Freizeit" } },
     { id: "s-socken-lang", name: "Socken, lang", modul: "kleidung", gruppe: "Stadt", einheit: "Paar", menge: { basis: 0, proTag: 0.5, max: 3 }, phase: "packen", arten: ["stadt", "entspannung"], gruppeJe: { entspannung: "Freizeit" } },
     { id: "s-tshirts", name: "T-Shirts", modul: "kleidung", gruppe: "Stadt", menge: { basis: 1, proTag: 0.5, max: 4 }, phase: "packen", arten: ["stadt", "entspannung"], gruppeJe: { entspannung: "Freizeit" } },
-    { id: "s-hemd", name: "Hemd", modul: "kleidung", gruppe: "Stadt", phase: "packen", optional: true, arten: ["stadt", "entspannung"], gruppeJe: { entspannung: "Freizeit" }, notiz: "falls ein schöner Abend geplant ist" },
+    { id: "s-hemd", name: "Ausgeh-Outfit", modul: "kleidung", gruppe: "Stadt", phase: "packen", optional: true, arten: ["stadt", "entspannung"], gruppeJe: { entspannung: "Freizeit" }, notiz: "falls ein schöner Abend geplant ist – was immer sich für dich schick anfühlt" },
     { id: "s-longsleeve", name: "Longsleeve", modul: "kleidung", gruppe: "Stadt", phase: "packen", arten: ["stadt", "entspannung"], gruppeJe: { entspannung: "Freizeit" } },
     { id: "s-merino-ls", name: "Merino-Longsleeve", modul: "kleidung", gruppe: "Stadt", menge: { basis: 1, proTag: 0.15, max: 2 }, phase: "packen", arten: ["stadt", "entspannung"], gruppeJe: { entspannung: "Freizeit" } },
     { id: "s-pullover", name: "Pullover / Fleece", modul: "kleidung", gruppe: "Stadt", menge: { basis: 1, proTag: 0.15, max: 2 }, phase: "packen", arten: ["stadt", "entspannung"], gruppeJe: { entspannung: "Freizeit" } },
     { id: "s-hose-lang", name: "Hose, lang", modul: "kleidung", gruppe: "Stadt", menge: { basis: 1, proTag: 0.15, max: 2 }, phase: "packen", arten: ["stadt", "entspannung"], gruppeJe: { entspannung: "Freizeit" } },
     { id: "s-hose-kurz", name: "Hose, kurz", modul: "kleidung", gruppe: "Stadt", phase: "packen", optional: true, arten: ["stadt", "entspannung"], gruppeJe: { entspannung: "Freizeit" }, notiz: "je nach Wetterbericht", nichtBei: ["kaelte"] },
     { id: "s-leggins", name: "Leggins (Schlafen / drunter)", modul: "kleidung", gruppe: "Stadt", phase: "packen", arten: ["stadt", "entspannung"], gruppeJe: { entspannung: "Freizeit" } },
-    { id: "e-leicht", name: "Leinenhemd / leichtes Kleid", modul: "kleidung", gruppe: "Freizeit", menge: { basis: 1, proTag: 0.3, max: 3 }, phase: "packen", arten: ["entspannung"], nichtBei: ["kaelte"] },
+    { id: "e-leicht", name: "Leichtes Sommer-Outfit (z. B. Leinen)", modul: "kleidung", gruppe: "Freizeit", menge: { basis: 1, proTag: 0.3, max: 3 }, phase: "packen", arten: ["entspannung"], nichtBei: ["kaelte"] },
     { id: "e-abend", name: "Etwas Schickes für den Abend", modul: "kleidung", gruppe: "Freizeit", phase: "packen", optional: true, arten: ["entspannung"] },
     { id: "s-laufhose", name: "Laufhose", modul: "kleidung", gruppe: "Stadt", phase: "packen", optional: true, arten: ["stadt", "entspannung"], gruppeJe: { entspannung: "Freizeit" } },
     // Wandern
@@ -254,7 +254,7 @@ window.PACK_DATA = {
     { id: "flachmann", name: "Flachmann", modul: "komfort", phase: "besorgen", optional: true, notiz: "Whiskey / Rum / Kräuter" },
 
     // ---------- Strand, Pool & Wellness (Entspannungsurlaub) ----------
-    { id: "badesachen-2", name: "Zweite Badehose / Bikini", modul: "strand", phase: "packen", notiz: "eine trocknet, eine wird getragen" },
+    { id: "badesachen-2", name: "Zweite Badesachen", modul: "strand", phase: "packen", notiz: "eine trocknet, eine wird getragen" },
     { id: "strandtuch", name: "Strandtuch / Hamamtuch", modul: "strand", phase: "packen" },
     { id: "sonnenhut", name: "Sonnenhut / Cap", modul: "strand", phase: "packen" },
     { id: "aftersun", name: "After-Sun / Aloe vera", modul: "strand", phase: "besorgen", geteilt: true },
