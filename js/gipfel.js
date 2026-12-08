@@ -14,7 +14,7 @@
   const PL = window.PL;
   const C = PL.core, S = PL.sync;
   const { state, $, $$, esc, toast, openModal, closeModal } = C;
-  const APP_VERSION = "urlaub-v48";
+  const APP_VERSION = "urlaub-v49";
 
   const ICO = {
     info: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10" cy="10" r="7.5"/><path d="M10 9v5"/><circle cx="10" cy="6.3" r=".6" fill="currentColor"/></svg>',
