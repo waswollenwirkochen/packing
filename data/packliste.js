@@ -32,7 +32,7 @@
     nurBei    ["kaelte"] = nur zeigen, wenn das Modul aktiv ist
 */
 window.PACK_DATA = {
-  version: 5,
+  version: 6,
 
   phasen: [
     { id: "besorgen", name: "Vorher besorgen", info: "Einkaufen, nachfüllen, ausleihen" },
@@ -74,10 +74,24 @@ window.PACK_DATA = {
     { id: "proviant", name: "Reiseproviant" },
     { id: "strand", name: "Strand, Pool & Wellness" },
     { id: "komfort", name: "Freizeit & Komfort" },
+    { id: "stargazing", name: "Stargazing" },
     { id: "dokumente", name: "Dokumente & Geld" }
   ],
 
   items: [
+    // ---------- Stargazing ----------
+    { id: "sg-teleskop", name: "Teleskop (Maksutov-Cassegrain) + Montierung/Stativ", modul: "stargazing", gruppe: "Optik", phase: "packen", notiz: "vorher draußen auskühlen lassen (ca. 30–45 min)" },
+    { id: "sg-fernglas", name: "Fernglas", modul: "stargazing", gruppe: "Optik", menge: { basis: 2 }, phase: "packen" },
+    { id: "sg-smart", name: "Smart-Teleskop + Stativ + Ladekabel", modul: "stargazing", gruppe: "Optik", phase: "packen" },
+    { id: "sg-strom", name: "Powerbank / Powerstation", modul: "stargazing", gruppe: "Strom & Tau", phase: "packen", notiz: "für Smart-Teleskop und Heizmanschette" },
+    { id: "sg-kabel", name: "USB-Kabel + Ersatzbatterien", modul: "stargazing", gruppe: "Strom & Tau", phase: "packen" },
+    { id: "sg-tau", name: "Taukappe / Heizmanschette", modul: "stargazing", gruppe: "Strom & Tau", phase: "packen", notiz: "der Maksutov beschlägt schnell" },
+    { id: "sg-stuhl", name: "Campingstuhl / Liegestuhl", modul: "stargazing", gruppe: "Komfort", phase: "packen" },
+    { id: "sg-matte", name: "Isomatte / Sitzkissen", modul: "stargazing", gruppe: "Komfort", phase: "packen", notiz: "zum Liegen mit dem Fernglas" },
+    { id: "sg-decke", name: "Decke / Schlafsack für draußen", modul: "stargazing", gruppe: "Komfort", phase: "packen" },
+    { id: "sg-tee", name: "Thermoskanne mit Tee", modul: "stargazing", gruppe: "Komfort", phase: "abreise" },
+    { id: "sg-akkus", name: "Akkus laden (Smart-Teleskop, Powerbank)", modul: "stargazing", phase: "packen", aufgabe: true },
+
     // ---------- Dokumente & Geld ----------
     { id: "ausweis", name: "Personalausweis / Reisepass", modul: "dokumente", phase: "abreise" },
     { id: "impfungen", name: "Impfungen checken", modul: "dokumente", phase: "besorgen", aufgabe: true, notiz: "z. B. Tetanus, FSME; bei Fernreisen rechtzeitig vorher" },

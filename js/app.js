@@ -125,7 +125,7 @@
       const o = own.items.find((x) => x.id === b.id);
       if (o) ["touren", "gruppeJe", "nichtBei", "nurBei"].forEach((k) => { if (b[k] && o[k] == null) o[k] = clone(b[k]); });
       else if (["w-hose-lang", "w-leggins-drunter", "huettenbargeld", "reisekissen-huette", "tagesrucksack", "brotdose", "tagesproviant",
-        "e-leicht", "e-abend", "sandalen", "badesachen-2", "strandtuch", "sonnenhut", "aftersun", "lippen-lsf", "strandtasche", "buch", "kartenspiel", "schnorchel", "wasserschuhe", "lautsprecher"].includes(b.id)) {
+        "e-leicht", "e-abend", "sandalen", "badesachen-2", "strandtuch", "sonnenhut", "aftersun", "lippen-lsf", "strandtasche", "buch", "kartenspiel", "schnorchel", "wasserschuhe", "lautsprecher"].includes(b.id) || b.id.startsWith("sg-")) {
         const prev = base.items[idx - 1]; const at = prev ? own.items.findIndex((x) => x.id === prev.id) : -1;
         own.items.splice(at + 1, 0, clone(b));
       }
@@ -135,6 +135,10 @@
       base.arten.forEach((a) => { if (!own.arten.some((x) => x.id === a.id)) own.arten.push(clone(a)); });
       base.module.forEach((m, i) => { if (!own.module.some((x) => x.id === m.id)) { const prev = base.module[i - 1]; const at = prev ? own.module.findIndex((x) => x.id === prev.id) : -1; own.module.splice(at + 1, 0, clone(m)); } });
       own.items.forEach((o) => { const b = base.items.find((x) => x.id === o.id); if (b && b.arten && b.arten.includes("entspannung") && o.arten && !o.arten.includes("entspannung")) o.arten.push("entspannung"); });
+    }
+    if ((own.version || 1) < 6) {
+      // Stargazing-Modul ergänzen
+      base.module.forEach((m, i) => { if (!own.module.some((x) => x.id === m.id)) { const prev = base.module[i - 1]; const at = prev ? own.module.findIndex((x) => x.id === prev.id) : -1; own.module.splice(at + 1, 0, clone(m)); } });
     }
     if ((own.version || 1) < 3) {
       const rk = own.items.find((x) => x.id === "reisekissen"); if (rk && rk.modul === "komfort") { rk.modul = "schlafen-zelt"; delete rk.optional; }
