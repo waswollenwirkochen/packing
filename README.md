@@ -53,6 +53,21 @@ Hinweise:
 - **Speicherplatz:** GitHub empfiehlt Repos unter etwa 1 GB. Ein Foto braucht hier rund 0,3–0,6 MB, das reicht also für ein paar tausend Fotos.
 - Kartendaten: © OpenStreetMap-Mitwirkende, Kacheln von OpenStreetMap, OpenTopoMap und Esri. Ortssuche: Nominatim.
 
+## Zugangsdienst (kein GitHub-Token mehr in Links)
+
+Ohne Zugangsdienst steckt dein GitHub-Token in jedem Einladungs- und Verbindungslink – wer einen Link hat, könnte damit Dateien im Daten-Repo löschen oder überschreiben (lesen kann er sie nicht). Mit dem Zugangsdienst kennt nur noch der Cloudflare-Worker einen Token. Jedes Gerät weist dort nach, dass es den Schlüssel des jeweiligen Urlaubs bzw. Kontos kennt (ohne ihn preiszugeben), und darf nur genau diese Dateien lesen und schreiben. Neue Urlaube legen nur angemeldete Konten an, neue Konten nur Eingeladene; die Versionsgeschichte kann niemand überschreiben.
+
+Einrichtung (einmalig, ca. 10 Minuten):
+
+1. **GitHub → Settings → Developer settings → Fine-grained tokens → Generate new token**: Name `urlaub-gate`, Repository access *Only select repositories* → `packing-data`, Permissions → *Contents: Read and write*. Token kopieren.
+2. **Cloudflare → Worker `urlaub-push` → Edit code**: Inhalt von [`worker/push-worker.js`](worker/push-worker.js) einfügen → **Deploy**.
+3. **Worker → Settings → Variables and Secrets → Add**: Typ *Secret*, Name `GH_TOKEN`, Wert = Token aus Schritt 1 → **Deploy**.
+4. Prüfen: `https://urlaub-push.kruemel099.workers.dev/gate/status` muss `"gate":true` zeigen.
+5. **In der Urlaubsplanung** (dein Gerät) → Einstellungen → Kasten „Zugangsdienst“ → „Erneut prüfen“. Die App hinterlegt deine Schlüssel-Nachweise automatisch.
+6. **Alten Token unbrauchbar machen** – er steckt in allen bisher verschickten Links: auf GitHub einen weiteren neuen Token für dich selbst anlegen (gleiche Einstellungen wie in Schritt 1), in der App im Kasten „Zugangsdienst“ eintragen und danach den **alten** Token auf GitHub löschen. Den Token `urlaub-gate` nicht löschen. Achtung: Nutzt du den alten Token auch in anderen Apps (z. B. Einkauf), dort vorher ebenfalls einen neuen eintragen.
+
+Alle anderen Geräte stellen sich beim nächsten Öffnen von selbst um. Alte Einladungs- und Verbindungslinks funktionieren weiter (ohne Token); alte QR-Codes erlauben nur noch, ein eigenes leeres Konto anzulegen.
+
 ## Deadlines & Erinnerungen (Push)
 
 In der **Planung** gibt es den Kasten „Deadlines & Erinnerungen“: Fälligkeit als Datum oder „X Tage vor Abreise“, je Erinnerung beliebig viele Benachrichtigungen (wer · wie lange vorher · Uhrzeit). Bald Fälliges erscheint auch bei „Unterwegs“.

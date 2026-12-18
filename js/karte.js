@@ -40,11 +40,55 @@
     });
     return out;
   }
-  function legName(t, oid) {
+  // Tag (0 = erster Reisetag) an dem man an Ort i ankommt: aus der Tagesplanung, sonst aus den Nächten
+  const nrm = (x) => String(x || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "");
+  function arrivalDays(t) {
+    const orte = t.orte || [], plan = t.plan || [], out = [];
+    let cum = 0, from = 0;
+    orte.forEach((o, i) => {
+      let d = -1;
+      if (plan.length) {
+        if (i === 0 && nrm(plan[0] && plan[0].von) === nrm(o.name)) d = 0;
+        else for (let j = from; j < plan.length; j++) if (nrm(plan[j].nach) === nrm(o.name)) { d = j; break; }
+      }
+      if (d < 0) d = Math.max(cum, from);
+      out.push(d); from = d; cum = d + Math.max(0, +o.naechte || 0);
+    });
+    return out;
+  }
+  function legDate(t, oid) {
+    if (!t.von) return "";
+    const orte = t.orte || [], [b, k] = String(oid || "").split(RT), i = orte.findIndex((o) => o.id === b);
+    if (i < 0) return "";
+    return C.addDays(t.von, arrivalDays(t)[i] + (+k || 0));
+  }
+  const plainTitle = (s) => String(s || "").replace(/\*\*|__|[*_]/g, "").split("\n")[0].trim();
+  function legLabel(t, oid) {
+    const custom = t.etappenNamen && t.etappenNamen[oid];
+    if (custom) return custom;
     const orte = t.orte || [], [b, k] = String(oid || "").split(RT), i = orte.findIndex((o) => o.id === b);
     if (i < 0) return "Reise allgemein";
     if (k) { const n = (+orte[i].naechte || 0) - 1; return `${n > 1 ? k + ". " : ""}Ruhetag in ${orte[i].name}`; }
-    return i === 0 ? orte[0].name : `${orte[i - 1].name} → ${orte[i].name}`;
+    // Name aus der Tagesplanung („Programm“), sonst von → nach
+    if (i === 0) return `Start in ${orte[0].name}`;
+    const iso = legDate(t, oid), day = iso ? C.dayDiff(t.von, iso) : -1, row = day >= 0 && t.plan ? t.plan[day] : null;
+    const prog = row && plainTitle(row.titel);
+    const route = i === 0 ? orte[0].name : `${orte[i - 1].name} → ${orte[i].name}`;
+    return prog ? (prog.length > 48 ? prog.slice(0, 46) + "…" : prog) + ` (${route})` : route;
+  }
+  function legName(t, oid) {
+    const l = legLabel(t, oid); if (!oid || l === "Reise allgemein") return l;
+    const d = legDate(t, oid);
+    return d ? `${C.fmtDate(d, { weekday: "short", day: "numeric", month: "numeric" })} · ${l}` : l;
+  }
+  // passende Etappe zu einem Aufnahmedatum
+  function legForDate(t, iso) {
+    if (!iso || !t.von) return "";
+    const day = iso.slice(0, 10), end = C.addDays(t.bis || t.von, 1);
+    if (day < t.von || day > end) return "";
+    let best = "";
+    for (const l of legs(t)) { const d = legDate(t, l.id); if (d && d <= day) best = l.id; }
+    return best;
   }
   // Etappe eines Fotos: verwaiste Ruhetage (Nächte verringert) fallen auf den Ort zurück
   function legOf(t, f) {
@@ -343,12 +387,13 @@
   async function addPhotos(t, files, ort) {
     const media = [...files].filter((f) => f.type.startsWith("image/") || isVideoFile(f) || /\.(jpe?g|png|webp|heic)$/i.test(f.name));
     if (!media.length) return toast("Keine Fotos oder Videos gefunden.");
-    let ok = 0;
+    let ok = 0, noDate = 0, outside = 0;
     for (const f of media) {
       try {
         const id = uid() + uid();
         const meta = { id, ort: ort || "", name: f.name, von: C.myId(t) || "", am: new Date(f.lastModified || Date.now()).toISOString() };
         const shot = await captureTime(f); if (shot) meta.aufnahme = shot;
+        if (ort === "auto") { meta.ort = legForDate(t, shot); if (!shot) noDate++; else if (!meta.ort) outside++; }
         if (isVideoFile(f)) {
           toast(`Bereite Video ${ok + 1} von ${media.length} vor …`);
           const poster = await videoPoster(f);
@@ -372,7 +417,8 @@
         ok++;
       } catch (e) { console.warn(e); toast(e.message && e.message.startsWith("„") ? e.message : `„${f.name}“ konnte nicht gelesen werden${isVideoFile(f) ? "" : " (HEIC bitte als JPG exportieren)"}.`); }
     }
-    C.commit(); if (ok) toast(`${ok} ${ok === 1 ? "Datei" : "Dateien"} hinzugefügt.`);
+    C.commit();
+    if (ok) toast(`${ok} ${ok === 1 ? "Datei" : "Dateien"} hinzugefügt.` + (noDate ? ` ${noDate} ohne Aufnahmedatum (z. B. aus WhatsApp) liegen unter „Reise allgemein“ – bitte auf die passende Etappe ziehen.` : "") + (outside ? ` ${outside} außerhalb des Reisezeitraums aufgenommen – ebenfalls unter „Reise allgemein“.` : ""), noDate || outside ? 9000 : undefined);
     if (U.isShared(t.id)) U.syncAll({ only: t.id });
   }
   // zufällige, aber pro Sitzung stabile Auswahl (damit nichts bei jedem Neuzeichnen springt)
@@ -729,7 +775,7 @@
     return `${U.whoAmI(t)}
       <div class="foto-tools" data-fdrop>
         <label class="btn sm primary">${I.photo} Hinzufügen<input type="file" accept="image/*,video/*" multiple data-fupload hidden></label>
-        <select class="input" data-fort><option value="">zu: Reise allgemein</option>${legOpts(t, flt, "zu: ")}</select>
+        <select class="input" data-fort>${ls.length && t.von ? `<option value="auto" ${["alle", "_"].includes(flt) ? "selected" : ""}>zu: automatisch nach Aufnahmedatum</option>` : ""}<option value="" ${flt === "_" ? "selected" : ""}>zu: Reise allgemein</option>${legOpts(t, flt, "zu: ")}</select>
         <span class="small muted">Fotos & Videos – oder einfach hierher ziehen</span>
       </div>
       ${all.length ? `<div class="foto-filter">${[["alle", `Alle (${all.length})`], ...ls.map((l) => [l.id, `${legName(t, l.id)} (${count(l.id)})`]), ["_", `Allgemein (${count("_")})`]]
@@ -742,7 +788,7 @@
            <button class="btn sm primary" data-seldone>Fertig</button>`
         : `<button class="btn sm" data-selon>Mehrere auswählen</button>`}</div>` : ""}
       ${all.length > 1 && orte.length && !sel.on ? `<p class="small muted jg-tip">Tipp: Kachel auf eine andere Etappe ziehen, um sie umzuordnen${matchMedia("(pointer: coarse)").matches ? " (kurz gedrückt halten)" : " – mit Strg/⌘ oder Umschalt mehrere auswählen"}.</p>` : ""}
-      ${sections.map(([h, l, oid]) => `<div class="jg-sec ${l.length ? "" : "is-empty"}" data-drop-ort="${oid}">${h ? `<h4 class="jg-head">${esc(h)} <span class="muted small">${l.length}</span></h4>` : ""}${l.length ? `<div class="jg">${l.map(tile).join("")}</div>` : `<div class="jg-empty">hierher ziehen</div>`}</div>`).join("") || `<p class="muted small">Noch keine Fotos. Profilbild, Etappen-Vorschau auf der Karte und Überblick füllen sich automatisch, sobald welche da sind.</p>`}`;
+      ${sections.map(([h, l, oid]) => `<div class="jg-sec ${l.length ? "" : "is-empty"}" data-drop-ort="${oid}">${h ? `<h4 class="jg-head">${esc(h)} <span class="muted small">${l.length}</span>${oid ? `<button class="icon-btn jg-ren" data-legren="${oid}" title="Etappe umbenennen" aria-label="Etappe umbenennen"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg></button>` : (l.some((f) => legForDate(t, f.aufnahme)) ? `<button class="btn sm ghost jg-auto" data-legauto>Nach Aufnahmedatum zuordnen</button>` : "")}</h4>` : ""}${l.length ? `<div class="jg">${l.map(tile).join("")}</div>` : `<div class="jg-empty">hierher ziehen</div>`}</div>`).join("") || `<p class="muted small">Noch keine Fotos. Profilbild, Etappen-Vorschau auf der Karte und Überblick füllen sich automatisch, sobald welche da sind.</p>`}`;
   }
   function reviewHtml(t) {
     const me = C.myId(t);
@@ -795,6 +841,25 @@
     if ((x = q("[data-tdel]"))) { if (!armed(x, "×?")) return; return removeTrack(t, x.dataset.tdel); }
     if ((x = q("[data-ffilter]"))) { state.ui.fotoFilter = x.dataset.ffilter; return renderSide(); }
     if (q("[data-selon]")) { sel.on = true; sel.ids.clear(); keepScroll = true; return renderSide(); }
+    if ((x = q("[data-legauto]"))) {
+      let n = 0; (t.fotos || []).forEach((f) => { if (!legOf(t, f)) { const l = legForDate(t, f.aufnahme); if (l) { f.ort = l; n++; } } });
+      keepScroll = true; C.commit(); toast(n ? `${n} ${n === 1 ? "Foto" : "Fotos"} nach Aufnahmedatum zugeordnet.` : "Nichts zuzuordnen."); return;
+    }
+    if ((x = q("[data-legren]"))) {
+      const id = x.dataset.legren, auto = (() => { const c = t.etappenNamen && t.etappenNamen[id]; if (c) delete t.etappenNamen[id]; const l = legLabel(t, id); if (c) t.etappenNamen[id] = c; return l; })();
+      C.openModal({
+        title: "Etappe umbenennen",
+        body: `<form id="legRenForm" class="stack"><label class="field">Name<input class="input" name="n" maxlength="80" value="${esc((t.etappenNamen && t.etappenNamen[id]) || auto)}"></label>
+          <p class="hint">Das Datum (${esc(legDate(t, id) ? C.fmtDate(legDate(t, id), { weekday: "short", day: "numeric", month: "numeric" }) : "–")}) wird automatisch davor gesetzt. Leer lassen = wieder automatisch aus der Tagesplanung.</p></form>`,
+        foot: `<button class="btn" data-close>Abbrechen</button><button class="btn primary" type="submit" form="legRenForm">Speichern</button>`,
+        onMount: (m) => { const f = $("#legRenForm", m); f.n.select(); f.addEventListener("submit", (e) => {
+          e.preventDefault(); const v = f.n.value.trim(); t.etappenNamen ||= {};
+          if (!v || v === auto) delete t.etappenNamen[id]; else t.etappenNamen[id] = v;
+          C.closeModal(); keepScroll = true; C.commit();
+        }); }
+      });
+      return;
+    }
     if (q("[data-seldone]")) { sel.on = false; sel.ids.clear(); keepScroll = true; return renderSide(); }
     if (q("[data-selall]")) { const all = (t.fotos || []).map((f) => f.id); if (sel.ids.size === all.length) sel.ids.clear(); else all.forEach((id) => sel.ids.add(id)); return selUpdate(t); }
     if ((x = q("[data-seldel]"))) {

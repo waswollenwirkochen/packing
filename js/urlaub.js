@@ -240,9 +240,113 @@
   const online = () => navigator.onLine !== false;
   function cfgFor(id) {
     const k = state.keys[id]; if (!k) return null;
+    if (k.o && k.r && k.gw) return { o: k.o, r: k.r, gw: k.gw };
     if (k.o && k.r && k.t) return { o: k.o, r: k.r, t: k.t };
-    if (k.owner && state.syncCfg) return { o: state.syncCfg.o, r: state.syncCfg.r, t: state.syncCfg.t };
+    const sc = state.syncCfg;
+    if (k.owner && sc) return sc.gw ? { o: sc.o, r: sc.r, gw: sc.gw } : { o: sc.o, r: sc.r, t: sc.t };
     return null;
+  }
+
+  // ---------- Zugangsdienst (Gate) ----------
+  // Ist er eingerichtet, kennt nur noch der Admin einen GitHub-Token. Alle anderen Geräte
+  // weisen gegenüber dem Dienst nach, dass sie den Schlüssel des Urlaubs / Kontos kennen.
+  async function gateStatus(force) {
+    const g = state.gate || {};
+    if (!force && g.at && Date.now() - g.at < (g.live ? 6 * 3600e3 : 10 * 60e3)) return g;
+    if (!online()) return g;
+    try {
+      const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 8000);
+      const r = await fetch(S.GATE + "/gate/status", { cache: "no-store", signal: ctl.signal }); clearTimeout(to);
+      const d = await r.json();
+      state.gate = { live: !!d.gate || !!g.live, repo: d.repo || g.repo, at: Date.now() };
+    } catch { state.gate = { ...g, at: Date.now() }; }
+    return state.gate;
+  }
+  const gateLive = () => !!(state.gate && state.gate.live);
+  const gateRepo = (o, r) => gateLive() && `${o}/${r}`.toLowerCase() === String(state.gate.repo || "").toLowerCase();
+  // Für Links: nie den Token mitschicken, sobald der Dienst läuft
+  const linkAuth = (cfg) => (gateRepo(cfg.o, cfg.r) ? { gw: S.GATE } : { t: cfg.t });
+  function scrubInvite(code) {
+    try { const i = dec64(code); if (!i.t && !i.q) return code; delete i.t; delete i.q; i.gw = S.GATE; return enc64(i); } catch { return code; }
+  }
+  async function gateMigrate() {
+    await gateStatus(); if (!gateLive()) return;
+    let changed = false;
+    const cfg = state.syncCfg;
+    if (cfg && cfg.ring && cfg.t && gateRepo(cfg.o, cfg.r)) { delete cfg.t; cfg.gw = S.GATE; if (cfg.invite) cfg.invite = scrubInvite(cfg.invite); changed = true; }
+    Object.values(state.keys).forEach((k) => { if (k.t && gateRepo(k.o, k.r)) { delete k.t; k.gw = S.GATE; changed = true; } });
+    (state.fileDeletes || []).forEach((d) => {
+      if (d.cfg && d.cfg.t && gateRepo(d.cfg.o, d.cfg.r) && !(isAdmin() && cfg && d.cfg.t === cfg.t)) { delete d.cfg.t; d.cfg.gw = S.GATE; changed = true; }
+    });
+    if (changed) C.store.save();
+  }
+  // eigenes Konto beim Dienst: { id, cap } – aus dem eigenen Link oder (bei übernommenem Altkonto) gespeichert
+  async function acctCred(cfg) {
+    const c = cfg && cfg.ring ? cfg : state.syncCfg;
+    if (!c || !c.ring) return null;
+    if (c.acct && c.ring === `keys/c_${c.acct.id}.enc`) return c.acct;
+    try {
+      const i = dec64(c.invite);
+      if (i.c && i.k && c.ring === `keys/c_${i.c}.enc`) return (c.acct = { id: i.c, cap: await S.capOf(i.k, "c:" + i.c) });
+    } catch { /* kein Link */ }
+    return null;
+  }
+  // Lese-Nachweis des eigenen Kontos (einmal beim Dienst hinterlegt)
+  async function roCap(cfg) {
+    const me = await acctCred(cfg); if (!me) return null;
+    const ro = await S.sha256hex("ro|" + me.cap);
+    if (cfg.roReg !== me.id) {
+      try {
+        const r = await fetch(S.GATE + "/gate/ro", { method: "POST", headers: { "Content-Type": "application/json", "X-Cap": me.cap }, body: JSON.stringify({ res: "c:" + me.id, h: await S.sha256hex(ro) }) });
+        if (!r.ok) return null;
+        cfg.roReg = me.id; C.store.save();
+      } catch { return null; }
+    }
+    return ro;
+  }
+  async function gateHeaders(cfg, path) {
+    const h = {}, caps = [];
+    const add = async (keys, res) => { for (const k of [...new Set(keys.filter(Boolean))].slice(0, 5)) caps.push(await S.capOf(k, res)); };
+    const sc = state.syncCfg || {};
+    let m, res = "";
+    if ((m = path.match(/^trips\/([\w-]+)\.enc$/) || path.match(/^files\/([\w-]+)\//))) {
+      res = "t:" + m[1];
+      await add([state.keys[m[1]] && state.keys[m[1]].k, sc.ringKeys && sc.ringKeys[m[1]], ...((sc.altKeys && sc.altKeys[m[1]]) || [])], res);
+    } else if ((m = path.match(/^(?:keys\/c_|inbox\/)([\w-]+)\.enc$/))) {
+      res = "c:" + m[1]; const me = await acctCred(cfg);
+      await add([cfg.capKeys && cfg.capKeys[m[1]], ...state.contacts.filter((c) => c.id === m[1]).map((c) => c.k)], res);
+      if (me && me.id === m[1]) caps.push(me.cap);
+    } else if (path === "shared/rezepte.enc") { res = "s"; await add([cfg.gk, sc.gk], res); }
+    if (res && cfg.capList && cfg.capList[res]) caps.push(...cfg.capList[res]);
+    if (caps.length) h["X-Cap"] = [...new Set(caps)].slice(0, 6).join(",");
+    const me = await acctCred(cfg);
+    if (me) { h["X-Acct-Id"] = me.id; h["X-Acct"] = me.cap; }
+    const ticket = cfg.ticket || sc.ticket; if (ticket) h["X-Ticket"] = ticket;
+    return h;
+  }
+  PL.gateHeaders = gateHeaders;
+  // Admin: eigene Schlüssel und Einladungs-Tickets beim Dienst hinterlegen (nur Prüfsummen)
+  async function gateAdmin(path, body) {
+    const cfg = state.syncCfg;
+    const r = await fetch(S.GATE + path, { method: "POST", headers: { "Content-Type": "application/json", "X-Admin": cfg.t }, body: JSON.stringify(body) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error("Zugangsdienst: " + (d.message || r.status));
+    return d;
+  }
+  async function gateAdminSync(force) {
+    const cfg = state.syncCfg; if (!isAdmin() || !cfg.t || !gateRepo(cfg.o, cfg.r)) return;
+    const items = [], seen = new Set();
+    const push = async (res, k) => { if (!k || seen.has(res + "|" + k)) return; seen.add(res + "|" + k); items.push({ res, h: await S.sha256hex(await S.capOf(k, res)) }); };
+    for (const [id, k] of Object.entries(state.keys)) await push("t:" + id, k.k);
+    for (const [id, k] of Object.entries(cfg.ringKeys || {})) await push("t:" + id, k);
+    for (const c of state.contacts) await push("c:" + c.id, c.k);
+    if (cfg.gk) await push("s", cfg.gk);
+    // alte QR-Codes enthalten den bisherigen Token – sie dürfen weiter neue Konten anlegen (nur leere, eigene)
+    cfg.gateTickets = [...new Set([...(cfg.gateTickets || []), await S.sha256hex("tok:" + await S.sha256hex(cfg.t))])];
+    const sig = await S.sha256hex(JSON.stringify([items, cfg.gateTickets]));
+    if (!force && cfg.gateSig === sig) return;
+    await gateAdmin("/gate/admin/reg", { items, tickets: cfg.gateTickets });
+    cfg.gateSig = sig; cfg.gateAt = new Date().toISOString(); C.store.save();
   }
   const isShared = (id) => !!cfgFor(id);
   function setStatus(st, msg = "") {
@@ -337,12 +441,14 @@
       if (state.trips[id]) trips[id] = { k: k.k };
       else if (!trips[id]) trips[id] = { k: k.k };
     });
-    const ring = { v: 1, trips, deleted, contacts: state.contacts, contactsGone: cfg.contactsGone || [], profile: { name: state.profile.name || "" }, gk: cfg.gk, admin: cfg.ring ? undefined : cfg.admin };
+    const me = cfg.ring ? await acctCred(cfg) : null;
+    const ring = { v: 1, trips, deleted, contacts: state.contacts, contactsGone: cfg.contactsGone || [], profile: { name: state.profile.name || "" }, gk: cfg.gk, admin: cfg.ring ? undefined : cfg.admin, ...(me ? { acap: me.cap } : {}) };
     if (cfg.ringCache && S.eq(cfg.ringCache, ring)) return;
     const content = btoa(JSON.stringify({ v: 1, salt: cfg.salt, data: await S.encJSON(cfg.mk, ring) }));
     try {
       const res = await S.putFile(cfg, ringPath(cfg), content, cfg.ringSha, "Schlüsselbund aktualisiert");
       cfg.ringSha = res.content.sha; cfg.ringCache = ring; cfg.ringDeleted = deleted;
+      if (cfg.ticket) { delete cfg.ticket; delete cfg.capKeys; delete cfg.capList; }
       cfg.ringKeys = Object.fromEntries(Object.entries(trips).map(([id, e]) => [id, e.k]));
     } catch (e) {
       if (e.status === 409 || e.status === 422) { await pullKeyring(); return pushKeyring(); }
@@ -374,9 +480,9 @@
   async function readInbox(c) {
     const cfg = state.syncCfg; cfg.inbox ||= {};
     const f = await S.getFile(cfg, `inbox/${c.id}.enc`);
-    let trips = {}, rings = [], gk = "";
+    let trips = {}, rings = [], gk = "", rc = {};
     if (f) {
-      try { const d = await S.decJSON(c.k, f.content); trips = d.trips || {}; rings = d.rings || []; gk = d.gk || ""; }
+      try { const d = await S.decJSON(c.k, f.content); trips = d.trips || {}; rings = d.rings || []; gk = d.gk || ""; rc = d.rc || {}; }
       catch {
         // Selbst angelegte Verknüpfung: maßgeblich ist der Schlüssel im Link – unlesbares Postfach neu schreiben
         if (isMine(c)) { sync.broken.delete(c.id); cfg.inbox[c.id] = { sha: f.sha, trips: {}, rings: [], gk: "", repair: true }; return cfg.inbox[c.id]; }
@@ -385,7 +491,7 @@
     }
     sync.broken.delete(c.id);
     rings = [...new Set([...rings, ...(c.rings || [])])];
-    cfg.inbox[c.id] = { sha: f ? f.sha : null, trips, rings, gk };
+    cfg.inbox[c.id] = { sha: f ? f.sha : null, trips, rings, gk, rc };
     if (gk && !cfg.gk) cfg.gk = gk; // Schlüssel für die gemeinsamen Gerichte
     return cfg.inbox[c.id];
   }
@@ -412,10 +518,13 @@
         Object.values(state.trips).forEach((t) => { if (tripHas(t, c.name) && state.keys[t.id] && !isRemoved(t.id) && !want[t.id]) want[t.id] = state.keys[t.id].k; });
         const rings = [...new Set([...(box.rings || []), ...(cfg.ring ? [cfg.ring] : [])])];
         const gk = box.gk || cfg.gk || "";
-        if (box.sha && !box.repair && S.eq(want, box.trips) && S.eq(rings, box.rings || []) && gk === (box.gk || "")) break;
+        // für ein neues Gerät dieser Person: nur ein Lese-Nachweis des eigenen Kontos (Schreiben erst nach Passwort)
+        const rc = { ...(box.rc || {}) }; const ro = cfg.gw ? await roCap(cfg) : null;
+        if (ro && cfg.ring && rc[cfg.ring] !== ro) rc[cfg.ring] = ro;
+        if (box.sha && !box.repair && S.eq(want, box.trips) && S.eq(rings, box.rings || []) && gk === (box.gk || "") && S.eq(rc, box.rc || {})) break;
         try {
-          const res = await S.putFile(cfg, `inbox/${c.id}.enc`, await S.encJSON(c.k, { v: 1, trips: want, rings, ...(gk ? { gk } : {}) }), box.sha, "Gemeinsame Urlaube aktualisiert");
-          cfg.inbox[c.id] = { sha: res.content.sha, trips: want, rings, gk };
+          const res = await S.putFile(cfg, `inbox/${c.id}.enc`, await S.encJSON(c.k, { v: 1, trips: want, rings, ...(gk ? { gk } : {}), ...(Object.keys(rc).length ? { rc } : {}) }), box.sha, "Gemeinsame Urlaube aktualisiert");
+          cfg.inbox[c.id] = { sha: res.content.sha, trips: want, rings, gk, rc };
           delete c.rings;
           break;
         } catch (e) {
@@ -559,7 +668,9 @@
   }
   async function processDeletes() {
     for (const d of [...(state.fileDeletes || [])]) {
-      const cfg = d.cfg; if (!cfg) continue;
+      let cfg = d.cfg; if (!cfg) continue;
+      if (cfg.t && isAdmin() && state.syncCfg.t && cfg.o === state.syncCfg.o && cfg.r === state.syncCfg.r) cfg = { ...cfg, t: state.syncCfg.t };
+      if (cfg.t && !isAdmin() && gateRepo(cfg.o, cfg.r)) cfg = { o: cfg.o, r: cfg.r, gw: S.GATE };
       await S.delFile(cfg, d.path, "Gelöscht");
       state.fileDeletes = state.fileDeletes.filter((x) => x !== d);
     }
@@ -594,8 +705,11 @@
           setStatus("ok"); return;
         }
         const before = JSON.stringify(state.trips);
+        await gateMigrate();
         if (state.syncCfg) await pullKeyring();
+        if (state.syncCfg && state.syncCfg.ticket) await pushKeyring(); // neues Konto zuerst anmelden
         if (state.syncCfg) { state.contacts.forEach((c) => { if (c.mine === undefined) c.mine = isMine(c); }); await ensureAdmin(); }
+        if (state.syncCfg && isAdmin()) { try { await gateAdminSync(); } catch (e) { console.warn(e); sync.gateErr = e.message || String(e); } }
         if (state.syncCfg && !opts.only) await pullInboxes();
         const all = new Set([...Object.keys(state.trips), ...Object.keys(state.keys)]);
         const only = opts.only ? [opts.only] : [...all];
@@ -1655,7 +1769,7 @@
   // =========================================================
   function inviteCode(t) {
     const cfg = cfgFor(t.id); const k = state.keys[t.id];
-    return S.b64url(btoa(unescape(encodeURIComponent(JSON.stringify({ v: 1, o: cfg.o, r: cfg.r, t: cfg.t, id: t.id, k: k.k, n: tripName(t) })))));
+    return S.b64url(btoa(unescape(encodeURIComponent(JSON.stringify({ v: 1, o: cfg.o, r: cfg.r, ...linkAuth(cfg), id: t.id, k: k.k, n: tripName(t) })))));
   }
   function openInvite(t) {
     if (!isShared(t.id)) {
@@ -1687,7 +1801,7 @@
   const baseUrl = () => location.href.split("#")[0];
   function connectLink(c) {
     const cfg = state.syncCfg;
-    return baseUrl() + "#connect=" + enc64({ v: 1, o: cfg.o, r: cfg.r, t: cfg.t, c: c.id, k: c.k, n: c.name, f: state.profile.name || "", h: c.fp || "", ...(cfg.ring ? { w: cfg.ring } : {}) });
+    return baseUrl() + "#connect=" + enc64({ v: 1, o: cfg.o, r: cfg.r, ...linkAuth(cfg), c: c.id, k: c.k, n: c.name, f: state.profile.name || "", h: c.fp || "", ...(cfg.ring ? { w: cfg.ring } : {}) });
   }
   function peopleList() {
     const groups = new Map();
@@ -1834,7 +1948,7 @@
       showConnectLink(c); return true;
     }
     if (a.dataset.act === "adminload") { loadAdmin(true); return true; }
-    if (a.dataset.act === "mylink") { C.copyText(baseUrl() + "#connect=" + state.syncCfg.invite, "Link kopiert."); return true; }
+    if (a.dataset.act === "mylink") { const sc = state.syncCfg; C.copyText(baseUrl() + "#connect=" + (gateRepo(sc.o, sc.r) ? scrubInvite(sc.invite) : sc.invite), "Link kopiert."); return true; }
     return false;
   }
   async function handleConnect(code) {
@@ -1864,7 +1978,13 @@
       syncAll().then(() => { location.hash = "urlaube"; C.render(); });
       return;
     }
-    const cfg = { o: inv.o, r: inv.r, t: inv.t, ring, invite: code };
+    await gateStatus(true);
+    const cfg = { o: inv.o, r: inv.r, ring, invite: code, capKeys: { [inv.c]: inv.k }, capList: {} };
+    if (inv.gw || gateRepo(inv.o, inv.r)) {
+      cfg.gw = inv.gw || S.GATE;
+      if (inv.q) cfg.ticket = inv.q; else if (inv.g && inv.t) cfg.ticket = "tok:" + await S.sha256hex(inv.t);
+      cfg.invite = scrubInvite(code);
+    } else cfg.t = inv.t;
     openModal({
       title: inv.g ? "Eigenen Zugang anlegen" : `Willkommen${inv.n ? ", " + esc(inv.n) : ""}!`,
       body: `${inv.g ? `<p>Lege dir jetzt deinen eigenen Zugang zur Urlaubsplanung an. Deine Urlaube siehst nur du und wen du selbst einlädst – auch ${esc(inv.f || "der Gastgeber")} kann sie nicht lesen.</p>`
@@ -1884,7 +2004,10 @@
           // Gibt es schon ein Konto dieser Person (aus einem früheren Link)? Dann wird es weiterverwendet.
           try {
             const box = await S.getFile(cfg, `inbox/${inv.c}.enc`);
-            if (box) { const d = await S.decJSON(inv.k, box.content); olds = (d.rings || []).filter((r) => r !== ring && r !== inv.w); } // nicht das Konto der Person, die den Link geschickt hat
+            if (box) {
+              const d = await S.decJSON(inv.k, box.content); olds = (d.rings || []).filter((r) => r !== ring && r !== inv.w); // nicht das Konto der Person, die den Link geschickt hat
+              Object.entries(d.rc || {}).forEach(([p, cap]) => { const mm = p.match(/^keys\/c_([\w-]+)\.enc$/); if (mm) cfg.capList["c:" + mm[1]] = [cap]; });
+            }
           } catch { /* egal */ }
         }
         const p2 = $("[data-p2]", m);
@@ -1900,7 +2023,12 @@
                 const fr = await S.getFile(cfg, r); if (!fr) continue;
                 const w = JSON.parse(atob(fr.content));
                 const mk = await S.deriveMaster(f.pass.value, w.salt);
-                try { await S.decJSON(mk, w.data); cfg.ring = r; cfg.salt = w.salt; cfg.mk = mk; existing = fr; break; } catch { /* nicht dieses */ }
+                try {
+                  const dd = await S.decJSON(mk, w.data); cfg.ring = r; cfg.salt = w.salt; cfg.mk = mk; existing = fr;
+                  // weiter mit dem bisherigen Konto: dessen Schreib-Nachweis steht verschlüsselt im Schlüsselbund
+                  const mm = r.match(/^keys\/c_([\w-]+)\.enc$/); if (mm && dd.acap) cfg.acct = { id: mm[1], cap: dd.acap };
+                  break;
+                } catch { /* nicht dieses */ }
               }
               if (!existing && p2.hidden) { p2.hidden = false; return say("Kein bisheriges Konto mit diesem Passwort gefunden. Falls du neu bist: Passwort wiederholen und erneut auf „Verbinden“ tippen."); }
             }
@@ -1956,7 +2084,8 @@
       foot: `<button class="btn" data-close>Ablehnen</button><button class="btn primary" data-join>Annehmen</button>`,
       onMount: (mo) => $("[data-join]", mo).addEventListener("click", async () => {
         if (state.keys[inv.id] && state.keys[inv.id].owner) { closeModal(); state.current = inv.id; location.hash = "plan"; return; }
-        state.keys[inv.id] = { k: inv.k, o: inv.o, r: inv.r, t: inv.t, owner: false };
+        await gateStatus(true);
+        state.keys[inv.id] = { k: inv.k, o: inv.o, r: inv.r, ...(inv.gw || gateRepo(inv.o, inv.r) ? { gw: inv.gw || S.GATE } : { t: inv.t }), owner: false };
         closeModal(); toast("Lade Urlaub …");
         await syncAll({ only: inv.id });
         if (state.trips[inv.id]) { state.current = inv.id; C.store.save(); location.hash = "plan"; C.render(); toast(`„${inv.n}“ hinzugefügt.`); }
@@ -1971,6 +2100,37 @@
   //  EINSTELLUNGEN (Daten-Repo einrichten)
   // =========================================================
   const lockedList = () => [...sync.locked].filter((id) => !state.trips[id] && !(state.ui.ignoreLocked || []).includes(id));
+  function gateCard(cfg) {
+    const live = gateRepo(cfg.o, cfg.r);
+    if (!live) return `<div class="gate-card warn"><b>Zugangsdienst noch nicht aktiv.</b>
+        <p class="small">Solange enthalten Einladungs- und Verbindungslinks deinen GitHub-Token – wer einen Link hat, könnte Dateien im Daten-Repo löschen oder überschreiben (lesen nicht). Einrichtung: README → „Zugangsdienst“.</p>
+        <button class="btn sm" data-act="gatecheck">Erneut prüfen</button></div>`;
+    const rotated = !!cfg.tokenRotated;
+    return `<div class="gate-card ${rotated ? "ok" : "warn"}">
+        <b>${rotated ? "Zugangsdienst aktiv" : "Zugangsdienst aktiv – noch ein Schritt"}</b>
+        <p class="small">Neue Links enthalten keinen GitHub-Token mehr. Alle anderen Geräte stellen sich beim nächsten Öffnen automatisch um.${cfg.gateAt ? ` Deine Schlüssel-Nachweise sind hinterlegt (${esc(new Date(cfg.gateAt).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }))}).` : ""}</p>
+        ${sync.gateErr ? `<p class="small" style="color:#a9483a">${esc(sync.gateErr)}</p>` : ""}
+        ${rotated ? `<p class="small muted">Token zuletzt ersetzt am ${esc(C.fmtDate(cfg.tokenRotated))}.</p>` : `<p class="small"><b>Jetzt den alten Token unbrauchbar machen:</b> Er steckt in allen bisher verschickten Links. Auf GitHub unter Settings → Developer settings → Personal access tokens den bisherigen Token löschen, einen neuen anlegen (nur <code>${esc(cfg.o)}/${esc(cfg.r)}</code>, Contents: Read and write) und hier eintragen. Den Token für den Zugangsdienst (Secret <code>GH_TOKEN</code>) nicht löschen.</p>`}
+        <form id="tokenForm" class="row" style="flex-wrap:nowrap"><input class="input" name="token" placeholder="neuer Token github_pat_…" autocomplete="off" spellcheck="false" style="flex:1;min-width:0"><button class="btn sm ${rotated ? "" : "primary"}">Token ersetzen</button></form>
+        <span class="small" id="tokenMsg"></span>
+      </div>`;
+  }
+  async function replaceToken(f) {
+    const msg = $("#tokenMsg"), say = (x) => { if (msg) msg.textContent = x; };
+    const cfg = state.syncCfg, t = f.token.value.trim();
+    if (!t) return say("Bitte den neuen Token einfügen.");
+    if (t === cfg.t) return say("Das ist der bisherige Token.");
+    try {
+      say("Prüfe Token …");
+      await S.testRepo({ o: cfg.o, r: cfg.r, t });
+      // alte QR-Codes weiter gültig halten: Ticket aus dem bisherigen Token merken
+      cfg.gateTickets = [...new Set([...(cfg.gateTickets || []), await S.sha256hex("tok:" + await S.sha256hex(cfg.t))])];
+      cfg.t = t; cfg.tokenRotated = C.todayISO(); cfg.gateSig = null;
+      C.store.save();
+      await gateAdminSync(true);
+      toast("Token ersetzt."); C.render();
+    } catch (e) { say(e.message || String(e)); }
+  }
   function renderSettings() {
     const el = $("#view-einstellungen");
     const cfg = state.syncCfg;
@@ -1983,7 +2143,8 @@
           <p>${ICONS.lock} Verbunden mit <b>${esc(cfg.o)}/${esc(cfg.r)}</b> (privat). Alles wird vor dem Hochladen verschlüsselt.</p>
           <p class="small muted">Status: ${esc(({ ok: "synchronisiert", busy: "synchronisiere …", pending: "speichere …", offline: "offline", error: "Fehler – " + sync.msg, off: "–" })[sync.status] || sync.status)}</p>
           <div class="row"><button class="btn primary sm" data-act="syncnow">Jetzt synchronisieren</button><button class="btn sm danger" data-act="logout">Auf diesem Gerät abmelden</button></div>
-          <p class="hint">Abmelden entfernt Token und Passwort nur von diesem Gerät. Deine Urlaube bleiben im Daten-Repo.</p>`
+          <p class="hint">Abmelden entfernt ${cfg.t ? "Token und " : ""}Passwort nur von diesem Gerät. Deine Urlaube bleiben im Daten-Repo.</p>
+          ${isAdmin() ? gateCard(cfg) : ""}`
         : `
           <div class="link-connect">
             <p><b>Schon einen Zugang oder eine Einladung?</b><br><span class="small">Am anderen Gerät unter Einstellungen „Meinen Link kopieren“ – oder den Einladungslink, den du bekommen hast – hier einfügen.</span></p>
@@ -2062,6 +2223,7 @@
       C.store.save(); return C.render();
     }
     if (a.dataset.act === "syncnow") return syncAll().then(() => C.render());
+    if (a.dataset.act === "gatecheck") return gateStatus(true).then(() => syncAll()).then(() => C.render());
     if (a.dataset.act === "logout") {
       if (!armed(a, "Wirklich abmelden?")) return;
       state.syncCfg = null; C.store.save(); setStatus("off"); return C.render();
@@ -2308,7 +2470,7 @@
   PL.views = { urlaube: renderUrlaube, plan: renderPlan, unterwegs: renderUnterwegs, kosten: renderKosten, einstellungen: renderSettings };
   PL.U = { partsOf, withMe, groupName, cfgFor, isShared, syncAll, putBlob, getBlob, dropBlob, offlineState, whoAmI, planStats, TYPEN, typName, dayLabel, dateOf,
     ensurePlan, durMin, fmtDur, num, fmtNum, money, inBase, ICONS, online, openDay, tripBadge, fmtSize, plain, firstLine, richHtml };
-  PL.acct = { handleConnect, enc64, dec64, fp, baseUrl, isAdmin, ensureAdmin, adminPub, uid: () => uid() + uid() };
+  PL.acct = { handleConnect, enc64, dec64, fp, baseUrl, isAdmin, ensureAdmin, adminPub, uid: () => uid() + uid(), gateLive, gateRepo, gateAdmin, gateAdminSync, gateStatus };
   PL.init = () => {
     // leere, unbenannte Urlaube (z. B. automatisch angelegt von der alten Packliste) entfernen
     const isEmpty = (t) => !(t.name || "").trim() && !(t.ziel || "").trim() && !t.von && !(t.kosten || []).length && !(t.tickets || []).length
@@ -2349,6 +2511,7 @@
     on("einstellungen", "change", onSettingsChange);
     on("einstellungen", "submit", (e) => {
       if (e.target.id === "syncForm") { e.preventDefault(); connect(e.target); }
+      if (e.target.id === "tokenForm") { e.preventDefault(); replaceToken(e.target); }
       if (e.target.id === "linkForm") {
         e.preventDefault();
         const raw = e.target.link.value.trim(), msg = $("#linkMsg");

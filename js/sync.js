@@ -58,8 +58,30 @@
 
   // ---------- GitHub-API ----------
   class GHError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+  // ---------- Zugangsdienst (Gate): die App kennt keinen GitHub-Token mehr ----------
+  const GATE = "https://urlaub-push.kruemel099.workers.dev";
+  // Nachweis, dass man einen Schlüssel kennt – ohne ihn preiszugeben
+  async function capOf(keyB64, res) {
+    let raw; try { raw = b64ToBytes(keyB64); if (raw.length < 16) throw 0; } catch { raw = te.encode(String(keyB64)); }
+    const k = await subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    return b64url(bytesToB64(new Uint8Array(await subtle.sign("HMAC", k, te.encode("urlaub-gate|" + res)))));
+  }
+  const sha256hex = async (s) => [...new Uint8Array(await subtle.digest("SHA-256", te.encode(String(s))))].map((b) => b.toString(16).padStart(2, "0")).join("");
   async function gh(cfg, method, path, body, accept = "application/vnd.github+json") {
     let res;
+    if (cfg.gw) {
+      const auth = PL.gateHeaders ? await PL.gateHeaders(cfg, path) : {};
+      try {
+        res = await fetch(`${cfg.gw}/gh/${path}`, { method, headers: { Accept: accept, ...auth, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined, cache: "no-store" });
+      } catch (e) { throw new GHError(0, "Keine Verbindung zum Zugangsdienst."); }
+      if (res.status === 404) return null;
+      if (!res.ok) {
+        let msg = res.statusText; try { msg = (await res.json()).message || msg; } catch { /* egal */ }
+        if (res.status === 403) msg = "Kein Zugriff – " + msg + ".";
+        throw new GHError(res.status, msg);
+      }
+      return accept.includes("raw") ? res : res.json();
+    }
     try {
       res = await fetch(`https://api.github.com/repos/${cfg.o}/${cfg.r}/contents/${path}`, {
         method,
@@ -193,6 +215,6 @@
   }
 
   PL.sync = { bytesToB64, b64ToBytes, b64url, unb64url, randomKey, encBytes, decBytes, encJSON, decJSON, deriveMaster,
-    GHError, getFile, getRawBytes, putFile, listDir, rsaGen, sealJSON, openJSON, delFile, testRepo, cacheGet, cachePut, cacheDel, merge3, eq,
+    GATE, capOf, sha256hex, GHError, getFile, getRawBytes, putFile, listDir, rsaGen, sealJSON, openJSON, delFile, testRepo, cacheGet, cachePut, cacheDel, merge3, eq,
     available: !!subtle };
 })();

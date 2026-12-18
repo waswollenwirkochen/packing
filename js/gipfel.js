@@ -209,7 +209,16 @@
     const w = normWord(word), v = w ? 1 : 2;
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const key = await S.deriveMaster(w || NOWORD, S.bytesToB64(salt));
-    const data = te.encode(JSON.stringify([cfg.o, cfg.r, cfg.t, state.profile.name || "", cfg.gk || ""]));
+    let payload = [cfg.o, cfg.r, cfg.t, state.profile.name || "", cfg.gk || ""];
+    if (PL.acct.gateRepo(cfg.o, cfg.r)) {
+      // Mit Zugangsdienst: statt des Tokens ein Einladungs-Ticket (erlaubt nur, ein eigenes leeres Konto anzulegen)
+      const q = S.b64url(S.bytesToB64(crypto.getRandomValues(new Uint8Array(24))));
+      const h = await S.sha256hex(q);
+      await PL.acct.gateAdmin("/gate/admin/reg", { items: [], tickets: [h] });
+      cfg.gateTickets = [...new Set([...(cfg.gateTickets || []), h])]; C.store.save();
+      payload = [cfg.o, cfg.r, "", state.profile.name || "", cfg.gk || "", S.GATE, q];
+    }
+    const data = te.encode(JSON.stringify(payload));
     const enc = await S.encBytes(key, data);
     const out = new Uint8Array(1 + 16 + enc.length); out[0] = v; out.set(salt, 1); out.set(enc, 17);
     return S.b64url(S.bytesToB64(out));
@@ -218,8 +227,8 @@
     const raw = S.b64ToBytes(S.unb64url(code));
     if ((raw[0] !== 1 && raw[0] !== 2) || raw.length < 40) throw new Error("bad");
     const key = await S.deriveMaster(raw[0] === 2 ? NOWORD : normWord(word), S.bytesToB64(raw.subarray(1, 17)));
-    const [o, r, t, f, gk] = JSON.parse(td.decode(await S.decBytes(key, raw.subarray(17))));
-    return { o, r, t, f, gk };
+    const [o, r, t, f, gk, gw, q] = JSON.parse(td.decode(await S.decBytes(key, raw.subarray(17))));
+    return { o, r, t, f, gk, gw, q };
   }
   const gipfelLink = (code) => PL.acct.baseUrl() + "#willkommen=" + code;
 
@@ -253,7 +262,7 @@
   }
   async function join(acc) {
     const gid = PL.acct.uid(), k = S.randomKey();
-    const inv = { v: 1, o: acc.o, r: acc.r, t: acc.t, c: gid, k, n: "", f: acc.f || "", g: 1, ...(acc.gk ? { gk: acc.gk } : {}), h: await PL.acct.fp(k) };
+    const inv = { v: 1, o: acc.o, r: acc.r, ...(acc.t ? { t: acc.t } : {}), ...(acc.gw ? { gw: acc.gw, q: acc.q } : {}), c: gid, k, n: "", f: acc.f || "", g: 1, ...(acc.gk ? { gk: acc.gk } : {}), h: await PL.acct.fp(k) };
     PL.acct.handleConnect(PL.acct.enc64(inv));
   }
   async function open(code) {
@@ -315,7 +324,7 @@
           <p class="small">Wer den Code scannt, sieht zuerst „So funktioniert's“ und kann sich dann einen eigenen Zugang anlegen · ${gp.modules}×${gp.modules} Module. Druckgröße mindestens <b>${minMm} mm</b> Kantenlänge (inkl. weißem Rand), damit Handys ihn sicher erkennen.</p>
           <div class="row"><button class="btn sm primary" data-act="gp-svg">SVG (Druck)</button><button class="btn sm" data-act="gp-png">PNG</button><button class="btn sm" data-act="gp-copy">Link kopieren</button></div>
           <p class="hint" style="line-height:1.5"><b>Der QR-Code ist ein Schlüssel.</b> Wer ihn hat, kann sich ein eigenes Konto in deinem Daten-Repo anlegen (eure Urlaube kann diese Person nicht lesen). Neue Konten siehst du oben unter „Alle Verknüpfungen“ (von „QR-Einladung“). Nur gezielt weitergeben, nicht öffentlich posten.
-            Erstellst du später einen neuen GitHub-Token, funktioniert dieser QR-Code nicht mehr – dann einfach neu erzeugen.</p>
+            ${PL.acct.gateLive() ? "Er enthält keinen GitHub-Zugang mehr, nur ein Einladungs-Ticket für ein eigenes, leeres Konto." : "Erstellst du später einen neuen GitHub-Token, funktioniert dieser QR-Code nicht mehr – dann einfach neu erzeugen."}</p>
         </div></div>`;
   }
   async function pngFromSvg(svg, px = 1200) {

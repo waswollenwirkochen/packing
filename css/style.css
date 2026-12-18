@@ -1149,3 +1149,9 @@ blockquote cite { display: block; font-size: .8rem; color: var(--ink-3); font-st
 .link-connect p { margin: 0; }
 .own-repo { margin-top: .6rem; } .own-repo > summary { cursor: pointer; font-weight: 600; padding: .3rem 0; }
 .own-repo[open] > summary { margin-bottom: .5rem; }
+.gate-card { display: grid; gap: .35rem; padding: .7rem .85rem; border-radius: 12px; border: 1px solid var(--line); margin-top: .4rem; }
+.gate-card.warn { border-color: #d9b36a; background: #fbf5e8; }
+.gate-card.ok { border-color: #9cc3a5; background: #eef6f0; }
+.gate-card p { margin: 0; }
+.jg-head .jg-ren { margin-left: .2rem; opacity: .55; vertical-align: middle; } .jg-head .jg-ren:hover { opacity: 1; }
+.jg-head .jg-auto { margin-left: .5rem; font-weight: 400; }

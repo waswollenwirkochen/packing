@@ -14,7 +14,7 @@
    ========================================================= */
 const SUBJECT = "https://waswollenwirkochen.github.io/packing/";
 const APP_URL = "https://waswollenwirkochen.github.io/packing/#plan";
-const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET,POST,OPTIONS", "Access-Control-Allow-Headers": "Content-Type" };
+const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS", "Access-Control-Allow-Headers": "Content-Type, Accept, X-Cap, X-Acct, X-Acct-Id, X-Ticket, X-Admin", "Access-Control-Max-Age": "86400" };
 const te = new TextEncoder();
 const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { ...CORS, "Content-Type": "application/json" } });
 
@@ -96,10 +96,205 @@ async function deliver(env, v, g, item) {
   return { changed, n };
 }
 
+/* =========================================================
+   Zugangsdienst („Gate“) für das Daten-Repo
+   ---------------------------------------------------------
+   Die App spricht nicht mehr selbst mit GitHub, sondern über diesen Dienst.
+   Nur er kennt den GitHub-Token (Secret GH_TOKEN). Jede Anfrage muss beweisen,
+   dass sie den Schlüssel des betroffenen Urlaubs / Kontos kennt:
+     X-Cap = HMAC-SHA256(Schlüssel, "urlaub-gate|<res>")   (mehrere durch Komma)
+   Der Dienst speichert davon nur den SHA-256-Hash. Lesen kann er die Daten nie –
+   sie sind Ende-zu-Ende verschlüsselt.
+     res  t:<urlaub>   → trips/<id>.enc, files/<id>/…
+          c:<konto>    → keys/c_<id>.enc, inbox/<id>.enc
+          s            → shared/rezepte.enc
+   Neue Urlaube/Verknüpfungen darf nur ein angemeldetes Konto anlegen (X-Acct-Id + X-Acct),
+   neue Konten nur mit Einladung (X-Ticket) oder Verknüpfungs-Link.
+   Löschen geht nur bei Urlaubsdateien, die Versionsgeschichte kann niemand überschreiben.
+   Der Admin (Repo-Inhaber, prüft den eigenen GitHub-Token) registriert seine Schlüssel
+   und Einladungs-Tickets über /gate/admin/…
+   ========================================================= */
+const GH_API = "https://api.github.com";
+const repoOf = (env) => String(env.GH_REPO || "waswollenwirkochen/packing-data");
+const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+const sha = async (s) => hex(await crypto.subtle.digest("SHA-256", te.encode(String(s))));
+const ID = "[A-Za-z0-9_-]{4,80}";
+const RX = {
+  trip: new RegExp(`^trips/(${ID})\\.enc$`),
+  file: new RegExp(`^files/(${ID})/[A-Za-z0-9_.-]{1,120}\\.enc$`),
+  ring: new RegExp(`^keys/c_(${ID})\\.enc$`),
+  inbox: new RegExp(`^inbox/(${ID})\\.enc$`),
+  report: /^admin\/reports\/[A-Za-z0-9_.-]{4,120}\.enc$/,
+  link: /^admin\/links\/[A-Za-z0-9_.-]{4,120}\.enc$/
+};
+function classify(path) {
+  let m;
+  if ((m = path.match(RX.trip))) return { res: "t:" + m[1], home: `trips/${m[1]}.enc`, del: true };
+  if ((m = path.match(RX.file))) return { res: "t:" + m[1], home: `trips/${m[1]}.enc`, del: true };
+  if ((m = path.match(RX.ring))) return { res: "c:" + m[1], home: [`keys/c_${m[1]}.enc`, `inbox/${m[1]}.enc`] };
+  if ((m = path.match(RX.inbox))) return { res: "c:" + m[1], home: [`keys/c_${m[1]}.enc`, `inbox/${m[1]}.enc`] };
+  if (path === "shared/rezepte.enc") return { res: "s", home: "shared/rezepte.enc" };
+  if (path === "admin/pub.json") return { open: true };
+  if (RX.report.test(path) || RX.link.test(path)) return { dropbox: true };
+  return null;
+}
+const memo = new Map(); // kurzer Zwischenspeicher je Instanz
+async function regGet(env, res) {
+  const c = memo.get(res); if (c && c.until > Date.now()) return c.v;
+  const v = (await env.PUSH.get("cap:" + res, "json")) || [];
+  memo.set(res, { v, until: Date.now() + 30000 });
+  return v;
+}
+async function regPut(env, res, list) { await env.PUSH.put("cap:" + res, JSON.stringify(list)); memo.set(res, { v: list, until: Date.now() + 30000 }); }
+// Ergebnis: null = noch nicht registriert · "rw" = lesen & schreiben · "ro" = nur lesen · false = kein passender Nachweis
+async function capOk(env, res, caps) {
+  const list = await regGet(env, res);
+  if (!list.length) return null;
+  let best = false;
+  for (const cap of caps) {
+    const h = await sha(cap), e = list.find((x) => x.h === h);
+    if (e && !e.ro) return "rw";
+    if (e && e.ro) best = "ro";
+  }
+  return best;
+}
+const regAll = async (caps, by) => { const out = []; for (const c of caps) out.push({ h: await sha(c), by, at: Date.now() }); return out; };
+const capsOf = (req) => String(req.headers.get("X-Cap") || "").split(",").map((x) => x.trim()).filter((x) => /^[A-Za-z0-9_-]{20,100}$/.test(x)).slice(0, 6);
+async function acctOk(env, req) {
+  const id = String(req.headers.get("X-Acct-Id") || ""), cap = String(req.headers.get("X-Acct") || "");
+  if (!new RegExp(`^${ID}$`).test(id) || !cap) return false;
+  return (await capOk(env, "c:" + id, [cap])) === "rw";
+}
+async function ticketOk(env, req) {
+  const t = String(req.headers.get("X-Ticket") || ""); if (t.length < 16 || t.length > 200) return false;
+  return !!(await env.PUSH.get("q:" + (await sha(t))));
+}
+function ghFetch(env, method, path, { accept, body } = {}) {
+  return fetch(`${GH_API}/repos/${repoOf(env)}/contents/${path}`, {
+    method, body,
+    headers: { Authorization: `Bearer ${env.GH_TOKEN}`, Accept: accept || "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "urlaub-gate", ...(body ? { "Content-Type": "application/json" } : {}) }
+  });
+}
+async function exists(env, home) {
+  for (const p of [].concat(home)) { const r = await ghFetch(env, "GET", p); if (r.status === 200) return true; }
+  return false;
+}
+// Antworten von GitHub auf das Nötige kürzen (keine Download-Links mit Zugangstoken weitergeben)
+async function relay(r) {
+  const h = { ...CORS };
+  if (!r.ok) {
+    let msg = r.statusText; try { msg = (await r.json()).message || msg; } catch { /* egal */ }
+    return json({ message: msg }, r.status === 401 ? 502 : r.status);
+  }
+  const ct = r.headers.get("Content-Type") || "";
+  if (!ct.includes("json")) { h["Content-Type"] = ct || "application/octet-stream"; return new Response(r.body, { status: r.status, headers: h }); }
+  const d = await r.json();
+  const slim = (x) => x && { name: x.name, path: x.path, sha: x.sha, size: x.size, type: x.type, ...(x.content != null ? { content: x.content, encoding: x.encoding } : {}) };
+  const out = Array.isArray(d) ? [] : d.commit !== undefined || d.content && d.content.sha ? { content: slim(d.content) } : slim(d);
+  return json(out, r.status);
+}
+const deny = (msg = "Kein Zugriff") => json({ message: msg }, 403);
+
+async function gate(req, env, url) {
+  if (url.pathname === "/gate/status") return json({ gate: !!env.GH_TOKEN, repo: repoOf(env), v: 1 });
+  if (!env.GH_TOKEN) return json({ message: "Zugangsdienst ist noch nicht eingerichtet (GH_TOKEN fehlt)." }, 503);
+  if (url.pathname.startsWith("/gate/admin/")) return gateAdmin(req, env, url);
+  if (url.pathname === "/gate/ro") {
+    // Inhaber eines Kontos hinterlegt einen reinen Lese-Nachweis (z. B. damit ein neues Gerät das alte Konto findet)
+    if (req.method !== "POST") return deny();
+    let b; try { b = await req.json(); } catch { return json({ message: "ungültig" }, 400); }
+    if (!/^c:[A-Za-z0-9_-]{4,80}$/.test(b.res || "") || !/^[0-9a-f]{64}$/.test(b.h || "")) return json({ message: "ungültig" }, 400);
+    if ((await capOk(env, b.res, capsOf(req))) !== "rw") return deny();
+    const list = await regGet(env, b.res);
+    if (!list.some((e) => e.h === b.h)) {
+      const rw = list.filter((e) => !e.ro), ro = list.filter((e) => e.ro).slice(-9);
+      await regPut(env, b.res, [...rw, ...ro, { h: b.h, by: "ro", ro: true, at: Date.now() }]);
+    }
+    return json({ ok: true });
+  }
+  const path = decodeURIComponent(url.pathname.slice(4));
+  if (!path || path.includes("..") || path.includes("//")) return deny("Ungültiger Pfad");
+  const cl = classify(path); if (!cl) return deny("Dieser Pfad ist gesperrt");
+  const method = req.method;
+  const accept = req.headers.get("Accept") === "application/vnd.github.raw" ? "application/vnd.github.raw" : "application/vnd.github+json";
+  if (cl.open) { if (method !== "GET") return deny(); return relay(await ghFetch(env, "GET", path, { accept })); }
+  if (cl.dropbox) {
+    // Fehlermeldungen & Protokoll: nur anlegen (nie überschreiben, lesen oder löschen), nur angemeldete Konten
+    if (method !== "PUT" || !(await acctOk(env, req))) return deny();
+    const text = await req.text(); if (text.length > 6e6) return deny("Zu groß");
+    let b; try { b = JSON.parse(text); } catch { return json({ message: "ungültig" }, 400); }
+    if (b.sha) return deny();
+    return relay(await ghFetch(env, "PUT", path, { body: JSON.stringify({ message: String(b.message || "Eintrag").slice(0, 80), content: String(b.content || "") }) }));
+  }
+  if (!["GET", "PUT", "DELETE"].includes(method)) return deny();
+  if (method === "DELETE" && !cl.del) return deny("Löschen ist hier nicht erlaubt");
+  const caps = capsOf(req); if (!caps.length) return deny("Schlüsselnachweis fehlt");
+  const ok = await capOk(env, cl.res, caps);
+  if (ok === false) return deny("Schlüssel passt nicht");
+  if (ok === "ro" && method !== "GET") return deny("Nur Lesezugriff");
+  if (ok === null) {
+    // noch nicht registriert
+    if (method === "GET") {
+      const r = await ghFetch(env, "GET", path, { accept });
+      if (r.status === 200 && (await exists(env, cl.home))) await regPut(env, cl.res, await regAll(caps, "alt"));
+      else if (r.status === 200) return deny();
+      return relay(r);
+    }
+    if (method === "DELETE") return deny();
+    const old = await exists(env, cl.home);
+    if (!old) {
+      // neu: Urlaub/Verknüpfung nur von angemeldeten Konten, eigenes Konto mit Einladung
+      const allowed = (await acctOk(env, req)) || (cl.res.startsWith("c:") && path.startsWith("keys/") && (await ticketOk(env, req)));
+      if (!allowed) return deny("Neu anlegen ist nur mit Anmeldung oder Einladung möglich");
+    }
+    await regPut(env, cl.res, await regAll(caps, old ? "alt" : "neu"));
+  }
+  return relay(await ghFetch(env, method, path, { accept, body: method === "GET" ? undefined : req.body }));
+}
+
+async function adminOk(env, req) {
+  const tok = String(req.headers.get("X-Admin") || ""); if (tok.length < 20) return false;
+  const key = "adm:" + (await sha(tok));
+  if (await env.PUSH.get(key)) return true;
+  const h = { Authorization: `Bearer ${tok}`, Accept: "application/vnd.github+json", "User-Agent": "urlaub-gate" };
+  const [u, r] = await Promise.all([fetch(`${GH_API}/user`, { headers: h }), fetch(`${GH_API}/repos/${repoOf(env)}`, { headers: h })]);
+  if (!u.ok || !r.ok) return false;
+  const user = await u.json(), repo = await r.json();
+  const ok = user.login && user.login.toLowerCase() === repoOf(env).split("/")[0].toLowerCase() && repo.permissions && repo.permissions.push;
+  if (ok) await env.PUSH.put(key, "1", { expirationTtl: 600 });
+  return !!ok;
+}
+async function gateAdmin(req, env, url) {
+  if (req.method !== "POST") return deny();
+  if (!(await adminOk(env, req))) return deny("Nur für den Admin");
+  let b; try { b = await req.json(); } catch { return json({ message: "ungültig" }, 400); }
+  if (url.pathname === "/gate/admin/reg") {
+    // Admin kennt den echten Schlüssel: seine Einträge ersetzen abweichende fremde Registrierungen
+    let n = 0;
+    for (const it of (b.items || []).slice(0, 500)) {
+      if (!/^(t|c):[A-Za-z0-9_-]{4,80}$|^s$/.test(it.res || "") || !/^[0-9a-f]{64}$/.test(it.h || "")) continue;
+      const list = await regGet(env, it.res);
+      if (list.some((e) => e.h === it.h && e.by === "admin") && !list.some((e) => !e.ro && e.by !== "admin")) continue;
+      const keep = [...list.filter((e) => e.by === "admin" && e.h !== it.h).slice(-3), ...list.filter((e) => e.ro).slice(-9)];
+      await regPut(env, it.res, [...keep, { h: it.h, by: "admin", at: Date.now() }]); n++;
+    }
+    for (const t of (b.tickets || []).slice(0, 20)) if (/^[0-9a-f]{64}$/.test(t)) await env.PUSH.put("q:" + t, "1");
+    for (const t of (b.dropTickets || []).slice(0, 20)) if (/^[0-9a-f]{64}$/.test(t)) await env.PUSH.delete("q:" + t);
+    return json({ ok: true, changed: n });
+  }
+  if (url.pathname === "/gate/admin/reset") {
+    if (!/^(t|c):[A-Za-z0-9_-]{4,80}$|^s$/.test(b.res || "")) return json({ message: "ungültig" }, 400);
+    await env.PUSH.delete("cap:" + b.res); memo.delete(b.res);
+    return json({ ok: true });
+  }
+  return deny();
+}
+
 async function handle(req, env) {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
   if (!env.PUSH) return json({ error: "KV-Bindung PUSH fehlt" }, 500);
   const url = new URL(req.url);
+  if (url.pathname.startsWith("/gh/") || url.pathname.startsWith("/gate/")) return gate(req, env, url);
   if (req.method === "GET" && url.pathname === "/vapid") return json({ key: (await vapid(env)).pub });
   if (req.method === "GET" && url.pathname === "/") return json({ ok: true, app: "urlaub-push" });
   if (req.method !== "POST") return json({ error: "nicht gefunden" }, 404);

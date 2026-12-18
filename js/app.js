@@ -343,9 +343,9 @@
   }
   // ---------- Toast & Modal ----------
   let toastTimer;
-  function toast(msg) {
+  function toast(msg, ms) {
     const el = $("#toast"); el.textContent = msg; el.classList.add("show");
-    clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("show"), ms || Math.max(2600, Math.min(9000, String(msg).length * 45)));
   }
   let modalOnClose = null;
   function openModal({ title, body, foot = "", wide = false, onMount, onClose }) {
