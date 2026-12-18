@@ -1143,3 +1143,9 @@ blockquote cite { display: block; font-size: .8rem; color: var(--ink-3); font-st
 .demo-bar-act { display: flex; gap: .3rem; }
 .badge.demo { background: #e3edf6; color: #2c4a66; border: 1px dashed #6d8fb0; }
 .demo-offer { margin: .6rem 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+
+/* ---------- Mit Link verbinden ---------- */
+.link-connect { display: grid; gap: .5rem; padding: .8rem .9rem; border-radius: 12px; background: var(--paper-2); }
+.link-connect p { margin: 0; }
+.own-repo { margin-top: .6rem; } .own-repo > summary { cursor: pointer; font-weight: 600; padding: .3rem 0; }
+.own-repo[open] > summary { margin-bottom: .5rem; }

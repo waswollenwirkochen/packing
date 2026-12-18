@@ -753,7 +753,7 @@
           <a class="btn" href="#einstellungen" data-act="people">${ICONS.users} Mitreisende</a>
         </div>
       </div>
-      ${!state.syncCfg && S.available ? `<div class="card card-pad hint-card"><b>Noch nicht synchronisiert.</b> Deine Urlaube liegen nur in diesem Browser. Richte das verschlüsselte Daten-Repo ein, um Urlaube mit anderen zu teilen und auf mehreren Geräten zu nutzen. <a href="#einstellungen">Jetzt einrichten →</a></div>` : ""}
+      ${!state.syncCfg && S.available ? `<div class="card card-pad hint-card"><b>Noch nicht verbunden.</b> Deine Urlaube liegen nur auf diesem Gerät. Du hast einen Link oder eine Einladung bekommen – oder bist auf einem anderen Gerät schon angemeldet? <a href="#einstellungen">Link in den Einstellungen einfügen →</a></div>` : ""}
       <h2 class="list-h">Anstehend</h2>
       <div class="trip-grid-list">${upcoming.map(card).join("") || `<div class="card empty">Noch kein Urlaub geplant. Leg los mit „Neuer Urlaub“.</div>`}</div>
       ${PL.demo && !PL.demo.has() ? `<p class="demo-offer"><button class="btn sm ghost" data-demo="add">Beispiel-Urlaub ansehen</button> <span class="muted small">– eine Antarktis-Expedition zum Ausprobieren, nur auf diesem Gerät</span></p>` : ""}
@@ -1710,8 +1710,7 @@
     return top && top.trips > 1 ? top.name : "";
   }
   function renderPeople() {
-    if (!state.syncCfg) return `<div class="card card-pad stack" id="people"><h3 class="section-title">Mitreisende verbinden</h3>
-      <p class="small muted">Richte zuerst oben die Synchronisierung ein. Danach kannst du hier allen, mit denen du unterwegs warst, ihre gemeinsamen Reisen auf einmal schicken.</p></div>`;
+    if (!state.syncCfg) return "";
     const me = state.profile.name || guessMe();
     const list = peopleList().filter((g) => g.n !== norm(me));
     return `<div class="card card-pad stack" id="people">
@@ -1727,7 +1726,7 @@
       <div class="people-new"><b class="small">Weitere Person einladen</b>
         <div class="row" style="gap:.4rem;flex-wrap:nowrap"><input class="input" data-pnewname placeholder="Name, z. B. Lena" style="max-width:240px;min-width:0"><button class="btn sm primary" data-act="pnew">Link erstellen</button></div>
         <p class="hint">Auch ohne gemeinsame Reise – z. B. für deine Partnerin. Trag die Person danach in einer Reise als Mitreisende ein, dann bekommt sie die Reise automatisch. Links, die du anlegst, kannst nur du verschicken oder erneuern.</p></div>
-      ${state.syncCfg.invite ? `<p class="hint">Auf deinen anderen Geräten öffnest du einfach wieder deinen Einladungslink und gibst dein Passwort ein. <button class="btn sm" data-act="mylink">Meinen Link kopieren</button></p>` : ""}
+      ${state.syncCfg.invite ? `<p class="hint">Auf deinen anderen Geräten öffnest du deinen Link oder fügst ihn dort unter Einstellungen ein und gibst dein Passwort ein. <button class="btn sm" data-act="mylink">Meinen Link kopieren</button></p>` : ""}
     </div>`;
   }
   // ----- Admin: Überblick über alle Verknüpfungen in der App -----
@@ -1978,7 +1977,7 @@
     const invited = Object.entries(state.keys).filter(([, k]) => k.owner === false);
     el.innerHTML = `<div class="settings">
       <div class="card card-pad stack">
-        <h2>Synchronisierung</h2>
+        <h2>${cfg ? "Synchronisierung" : "Mit deinem Zugang verbinden"}</h2>
         ${!S.available ? `<p class="badge warn">Verschlüsselung ist in diesem Browser nicht verfügbar – die Seite muss über https geöffnet werden.</p>` : ""}
         ${cfg ? `
           <p>${ICONS.lock} Verbunden mit <b>${esc(cfg.o)}/${esc(cfg.r)}</b> (privat). Alles wird vor dem Hochladen verschlüsselt.</p>
@@ -1986,6 +1985,15 @@
           <div class="row"><button class="btn primary sm" data-act="syncnow">Jetzt synchronisieren</button><button class="btn sm danger" data-act="logout">Auf diesem Gerät abmelden</button></div>
           <p class="hint">Abmelden entfernt Token und Passwort nur von diesem Gerät. Deine Urlaube bleiben im Daten-Repo.</p>`
         : `
+          <div class="link-connect">
+            <p><b>Schon einen Zugang oder eine Einladung?</b><br><span class="small">Am anderen Gerät unter Einstellungen „Meinen Link kopieren“ – oder den Einladungslink, den du bekommen hast – hier einfügen.</span></p>
+            <form id="linkForm" class="row" style="flex-wrap:nowrap">
+              <input class="input" name="link" placeholder="Link hier einfügen" autocomplete="off" autocapitalize="off" spellcheck="false" style="flex:1;min-width:0">
+              <button class="btn primary">Verbinden</button>
+            </form>
+            <span class="small" id="linkMsg" style="color:#a9483a"></span>
+          </div>
+          <details class="own-repo"><summary>Eigenes Daten-Repo einrichten <span class="muted small">– nur nötig, wenn du die Urlaubsplanung selbst betreibst</span></summary>
           <p>Damit nur du und eingeladene Personen einen Urlaub sehen, werden die Daten <b>verschlüsselt</b> in einem <b>privaten</b> GitHub-Repo gespeichert. GitHub selbst sieht nur unlesbaren Zeichensalat.</p>
           <ol class="setup-steps">
             <li>Auf GitHub ein <b>neues, privates Repository</b> anlegen, z. B. <code>packing-data</code>. Mit „Add a README file“ – dann ist es nicht leer.</li>
@@ -1998,7 +2006,7 @@
             <label class="field c3">Passwort<input name="pass" type="password" required minlength="8" autocomplete="new-password"></label>
             <label class="field c3">Passwort wiederholen <span class="muted" style="font-weight:400">– nur beim ersten Mal</span><input name="pass2" type="password" autocomplete="new-password"></label>
             <div class="c6 row"><button class="btn primary">Verbinden</button><span class="small muted" id="syncMsg"></span></div>
-          </form>`}
+          </form></details>`}
       </div>
       ${lockedList().length ? `<div class="card card-pad stack"><h3 class="section-title">Wartet auf Schlüssel</h3>
         <p class="small muted">${lockedList().length} Urlaub(e) liegen im Daten-Repo, lassen sich auf diesem Gerät aber noch nicht öffnen (Kennung: ${lockedList().map((id) => esc(id.slice(0, 8))).join(", ")}). Öffne die Urlaubsplanung auf dem Gerät, auf dem du die Reise angelegt oder importiert hast, und synchronisiere dort – danach erscheint sie hier automatisch.</p>
@@ -2339,7 +2347,18 @@
     on("kosten", "change", onKostenChange);
     on("einstellungen", "click", onSettingsClick);
     on("einstellungen", "change", onSettingsChange);
-    on("einstellungen", "submit", (e) => { if (e.target.id === "syncForm") { e.preventDefault(); connect(e.target); } });
+    on("einstellungen", "submit", (e) => {
+      if (e.target.id === "syncForm") { e.preventDefault(); connect(e.target); }
+      if (e.target.id === "linkForm") {
+        e.preventDefault();
+        const raw = e.target.link.value.trim(), msg = $("#linkMsg");
+        const m = raw.match(/#((?:connect|join|willkommen|gipfel)=[\w-]+)/);
+        if (!m) { msg.textContent = "Das sieht nicht nach einem Verbindungs- oder Einladungslink aus – bitte den ganzen Link einfügen."; return; }
+        msg.textContent = "";
+        history.replaceState(null, "", location.pathname + location.search + "#" + m[1]);
+        handleHash();
+      }
+    });
     const sw = $("#tripSwitch");
     if (sw) sw.addEventListener("change", () => {
       if (sw.value === "__new") { renderHeader(); return openNewUrlaub(); }

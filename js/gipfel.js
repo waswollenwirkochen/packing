@@ -54,7 +54,7 @@
       ${sec("Leute einladen", `<p><b>Einzelnen Urlaub teilen:</b> Im Urlaub auf <b>„Einladen“</b> tippen und den Link verschicken. Wer ihn öffnet, sieht und bearbeitet genau diesen Urlaub.</p>
         <p><b>Mitreisende verbinden:</b> Unter Einstellungen → „Mitreisende verbinden“ bekommt eine Person auf einen Schlag <b>alle Reisen, in denen ihr Name steht</b> – auch künftige. Sie wählt beim Öffnen ein eigenes Passwort.</p>
         <p class="small muted">Der Prüfcode im Dialog hilft, wenn ein Link nicht funktioniert: Stimmt er bei euch beiden überein, ist der Link heil angekommen.</p>`)}
-      ${sec("Auf weiteren Geräten & als App", `<p><b>Weiteres Gerät:</b> Einstellungen → <b>„Meinen Link kopieren“</b>, den Link auf dem anderen Gerät öffnen und dein Passwort eingeben.</p>
+      ${sec("Auf weiteren Geräten & als App", `<p><b>Weiteres Gerät:</b> Einstellungen → <b>„Meinen Link kopieren“</b>, den Link auf dem anderen Gerät öffnen (oder dort unter Einstellungen bei „Link hier einfügen“ einfügen) und dein Passwort eingeben. In einer installierten iPhone-App immer den Einfügen-Weg nehmen.</p>
         <p><b>Als App aufs Handy:</b> Seite im Browser öffnen → Menü bzw. Teilen → <b>„Zum Startbildschirm hinzufügen“</b>. Danach funktioniert alles auch ohne Netz; Änderungen werden synchronisiert, sobald wieder Netz da ist.</p>
         <p class="small muted">Der Punkt neben der Urlaubs-Auswahl zeigt den Stand: grün = synchronisiert, gelb = speichert, grau = nur lokal/offline, rot = Fehler (antippen für Details).</p>`)}
       ${sec("Sicherheit & Datenschutz", `<ul class="help-list">
