@@ -194,6 +194,63 @@ async function relay(r) {
   return json(out, r.status);
 }
 const deny = (msg = "Kein Zugriff") => json({ message: msg }, 403);
+async function track(env, req, cl, path, method, { newRes }) {
+  try {
+    const acct = await acctIdOf(env, req);
+    const trip = cl.res && cl.res.startsWith("t:") ? cl.res.slice(2) : "";
+    const foto = method === "PUT" && path.startsWith("files/") && !/_t\.enc$/.test(path);
+    stBump({ acct, trip, foto, newTrip: newRes && newRes.startsWith("t:"), newAcct: newRes && newRes.startsWith("c:") ? newRes.slice(2) : "" });
+  } catch { /* Statistik darf nie stören */ }
+}
+
+
+// ---------- Nutzungsstatistik (nur Zähler – nie Inhalte) ----------
+// Je Tag und Instanz ein KV-Eintrag „st:<Tag>:<Instanz>“: wie oft ein Konto/Urlaub synchronisiert hat,
+// wie viele Fotos hochgeladen und Urlaube/Konten neu angelegt wurden. Gelöscht nach gut einem Jahr.
+const INST = Math.random().toString(36).slice(2, 10);
+let stBuf = { day: "", a: {}, t: {}, acc: [], at: 0, dirty: false };
+const dayNow = () => new Date().toISOString().slice(0, 10);
+function stBump({ acct, trip, foto, newTrip, newAcct }) {
+  const d = dayNow(); if (stBuf.day !== d) { stBuf = { day: d, a: {}, t: {}, acc: [], at: 0, dirty: false, prev: stBuf.dirty ? stBuf : null }; }
+  const now = Date.now();
+  if (acct) { const a = (stBuf.a[acct] ||= { r: 0, f: 0, n: 0, last: 0 }); a.r++; a.last = now; if (foto) a.f++; if (newTrip) a.n++; }
+  if (trip) { const x = (stBuf.t[trip] ||= { r: 0, f: 0, last: 0 }); x.r++; x.last = now; if (foto) x.f++; }
+  if (newAcct && !stBuf.acc.includes(newAcct)) stBuf.acc.push(newAcct);
+  stBuf.dirty = true;
+}
+async function stFlush(env, force) {
+  const put = (b) => env.PUSH.put(`st:${b.day}:${INST}`, JSON.stringify({ a: b.a, t: b.t, acc: b.acc }), { expirationTtl: 400 * 86400 });
+  if (stBuf.prev) { const p = stBuf.prev; stBuf.prev = null; await put(p); }
+  if (!stBuf.dirty || (!force && Date.now() - stBuf.at < 10000)) return;
+  stBuf.at = Date.now(); stBuf.dirty = false; await put(stBuf);
+}
+async function acctIdOf(env, req) { return (await acctOk(env, req)) ? String(req.headers.get("X-Acct-Id")) : ""; }
+async function statsAll(env, days) {
+  const since = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
+  const A = {}, T = {}, D = {}, NEW = {};
+  let cursor, first = "";
+  do {
+    const list = await env.PUSH.list({ prefix: "st:", cursor });
+    for (const { name } of list.keys) {
+      const day = name.slice(3, 13); if (day < since) continue;
+      const v = await env.PUSH.get(name, "json"); if (!v) continue;
+      if (!first || day < first) first = day;
+      const dd = (D[day] ||= { a: new Set(), t: new Set(), f: 0 });
+      for (const [id, x] of Object.entries(v.a || {})) {
+        const a = (A[id] ||= { r: 0, f: 0, n: 0, last: 0, days: new Set() });
+        a.r += x.r; a.f += x.f; a.n += x.n; a.last = Math.max(a.last, x.last); a.days.add(day); dd.a.add(id);
+      }
+      for (const [id, x] of Object.entries(v.t || {})) {
+        const t = (T[id] ||= { r: 0, f: 0, last: 0, days: new Set() });
+        t.r += x.r; t.f += x.f; t.last = Math.max(t.last, x.last); t.days.add(day); dd.t.add(id); dd.f += x.f;
+      }
+      for (const id of v.acc || []) NEW[id] = NEW[id] && NEW[id] < day ? NEW[id] : day;
+    }
+    cursor = list.list_complete ? null : list.cursor;
+  } while (cursor);
+  const fix = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, { ...v, days: [...v.days].sort() }]));
+  return { since: first || null, accts: fix(A), trips: fix(T), days: Object.fromEntries(Object.entries(D).map(([k, v]) => [k, { a: v.a.size, t: v.t.size, f: v.f }])), neu: NEW };
+}
 
 async function gate(req, env, url) {
   if (url.pathname === "/gate/status") return json({ gate: !!env.GH_TOKEN, repo: repoOf(env), v: 1 });
@@ -232,12 +289,14 @@ async function gate(req, env, url) {
   const ok = await capOk(env, cl.res, caps);
   if (ok === false) return deny("Schlüssel passt nicht");
   if (ok === "ro" && method !== "GET") return deny("Nur Lesezugriff");
+  let newRes = "";
   if (ok === null) {
     // noch nicht registriert
     if (method === "GET") {
       const r = await ghFetch(env, "GET", path, { accept });
       if (r.status === 200 && (await exists(env, cl.home))) await regPut(env, cl.res, await regAll(caps, "alt"));
       else if (r.status === 200) return deny();
+      await track(env, req, cl, path, method, {});
       return relay(r);
     }
     if (method === "DELETE") return deny();
@@ -248,8 +307,11 @@ async function gate(req, env, url) {
       if (!allowed) return deny("Neu anlegen ist nur mit Anmeldung oder Einladung möglich");
     }
     await regPut(env, cl.res, await regAll(caps, old ? "alt" : "neu"));
+    if (!old) newRes = cl.res;
   }
-  return relay(await ghFetch(env, method, path, { accept, body: method === "GET" ? undefined : req.body }));
+  const resp = await ghFetch(env, method, path, { accept, body: method === "GET" ? undefined : req.body });
+  if (resp.ok) await track(env, req, cl, path, method, { newRes });
+  return relay(resp);
 }
 
 async function adminOk(env, req) {
@@ -282,6 +344,7 @@ async function gateAdmin(req, env, url) {
     for (const t of (b.dropTickets || []).slice(0, 20)) if (/^[0-9a-f]{64}$/.test(t)) await env.PUSH.delete("q:" + t);
     return json({ ok: true, changed: n });
   }
+  if (url.pathname === "/gate/admin/stats") return json(await statsAll(env, Math.min(400, Math.max(1, +b.days || 90))));
   if (url.pathname === "/gate/admin/reset") {
     if (!/^(t|c):[A-Za-z0-9_-]{4,80}$|^s$/.test(b.res || "")) return json({ message: "ungültig" }, 400);
     await env.PUSH.delete("cap:" + b.res); memo.delete(b.res);
@@ -356,6 +419,10 @@ async function tick(env) {
 }
 
 export default {
-  fetch: (req, env) => handle(req, env).catch((e) => json({ error: String(e && e.message || e) }, 500)),
+  fetch: async (req, env, ctx) => {
+    const r = await handle(req, env).catch((e) => json({ error: String(e && e.message || e) }, 500));
+    if (env.PUSH && stBuf.dirty) { const p = stFlush(env).catch(() => {}); if (ctx && ctx.waitUntil) ctx.waitUntil(p); else await p; }
+    return r;
+  },
   scheduled: (ev, env, ctx) => ctx.waitUntil(tick(env))
 };

@@ -870,6 +870,7 @@
       ${!state.syncCfg && S.available ? `<div class="card card-pad hint-card"><b>Noch nicht verbunden.</b> Deine Urlaube liegen nur auf diesem Gerät. Du hast einen Link oder eine Einladung bekommen – oder bist auf einem anderen Gerät schon angemeldet? <a href="#einstellungen">Link in den Einstellungen einfügen →</a></div>` : ""}
       <h2 class="list-h">Anstehend</h2>
       <div class="trip-grid-list">${upcoming.map(card).join("") || `<div class="card empty">Noch kein Urlaub geplant. Leg los mit „Neuer Urlaub“.</div>`}</div>
+      ${state.syncCfg && !isAdmin() && !state.ui.statSeen ? `<div class="card card-pad stat-note"><b>Kurzer Hinweis zur Transparenz</b><p class="small" style="margin:.3rem 0 .5rem">${PL.STAT_NOTE}</p><button class="btn sm" data-act="statok">Verstanden</button></div>` : ""}
       ${PL.demo && !PL.demo.has() ? `<p class="demo-offer"><button class="btn sm ghost" data-demo="add">Beispiel-Urlaub ansehen</button> <span class="muted small">– eine Antarktis-Expedition zum Ausprobieren, nur auf diesem Gerät</span></p>` : ""}
       ${past.length ? `<h2 class="list-h">Vergangen</h2><div class="trip-grid-list past">${past.map(card).join("")}</div>` : ""}`;
   }
@@ -1889,6 +1890,61 @@
       <div class="row"><button class="btn sm" data-act="adminload" ${admin.loading ? "disabled" : ""}>${admin.loading ? "Lade …" : "Aktualisieren"}</button>${admin.at ? `<span class="small muted">Stand ${admin.at.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}</span>` : ""}</div>
     </div>`;
   }
+
+  document.addEventListener("click", (e) => { if (e.target.closest('[data-act="statok"]')) { state.ui.statSeen = 1; C.store.save(); C.render(); } });
+  // ----- Admin: Nutzung (nur Zähler vom Zugangsdienst – nie Inhalte) -----
+  const STAT_NOTE = "Zur Statistik zählt der Zugangsdienst, wann ein Gerät zuletzt synchronisiert hat und wie viele Urlaube und Fotos angelegt wurden. Eric sieht als Admin nur diese Zahlen – nie Inhalte, Texte, Orte oder Fotos. Gezählt wird ausschließlich aus statistischen Gründen, sonst nichts.";
+  PL.STAT_NOTE = STAT_NOTE;
+  const stats = { d: null, loading: false, err: "" };
+  async function loadStats(force) {
+    if (!isAdmin() || stats.loading || (stats.d && !force) || !(state.gate && state.gate.live)) return;
+    stats.loading = true; stats.err = ""; rerenderStats();
+    try {
+      const r = await fetch(S.GATE + "/gate/admin/stats", { method: "POST", headers: { "Content-Type": "application/json", "X-Admin": state.syncCfg.t }, body: JSON.stringify({ days: 120 }) });
+      const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.message || "Fehler " + r.status);
+      stats.d = d;
+    } catch (e) { stats.err = e.message || String(e); }
+    stats.loading = false; rerenderStats();
+  }
+  function rerenderStats() { const el = $("#adminStats"); if (el) el.outerHTML = renderStats(); }
+  function renderStats() {
+    if (!(state.gate && state.gate.live)) return "";
+    if (!stats.d && !stats.loading && !stats.err) setTimeout(() => loadStats(), 0);
+    const d = stats.d, now = Date.now(), DAY = 86400000;
+    const ago = (ts) => { if (!ts) return "–"; const n = Math.floor((now - ts) / DAY); return n <= 0 ? "heute" : n === 1 ? "gestern" : `vor ${n} Tagen`; };
+    const names = {}; (admin.rows || []).forEach((r) => { names[r.id] = (r.ok && r.ok.name) || r.an; }); state.contacts.forEach((c) => { names[c.id] ||= c.name; });
+    let body = "";
+    if (d) {
+      const iso = (n) => new Date(now - n * DAY).toISOString().slice(0, 10);
+      const acc = Object.entries(d.accts || {}), act = (n) => acc.filter(([, a]) => a.days.some((x) => x >= iso(n))).length;
+      const trips = Object.entries(d.trips || {}), sumF = (n) => Object.entries(d.days || {}).filter(([k]) => k >= iso(n)).reduce((s, [, v]) => s + v.f, 0);
+      const neuT = acc.reduce((s, [, a]) => s + a.n, 0), neuA = Object.keys(d.neu || {}).length;
+      // 12 Wochen: aktive Konten je Woche
+      const weeks = [...Array(12)].map((_, i) => { const from = iso(7 * (12 - i)), to = iso(7 * (11 - i)); return acc.filter(([, a]) => a.days.some((x) => x > from && x <= to)).length; });
+      const mx = Math.max(1, ...weeks);
+      const rows = acc.sort((a, b) => b[1].last - a[1].last).map(([id, a]) => `<tr><td>${esc(names[id] || "Person " + id.slice(0, 5))}</td><td>${ago(a.last)}</td><td>${a.days.filter((x) => x >= iso(30)).length}</td><td>${a.f}</td><td>${a.n}</td></tr>`).join("");
+      const known = trips.filter(([id]) => state.trips[id]).sort((a, b) => b[1].last - a[1].last);
+      const other = trips.length - known.length;
+      body = `
+        <div class="st-kpis">
+          <div><b>${act(7)}</b><span>aktiv (7 Tage)</span></div><div><b>${act(30)}</b><span>aktiv (30 Tage)</span></div>
+          <div><b>${sumF(30)}</b><span>Fotos (30 Tage)</span></div><div><b>${neuT}</b><span>neue Urlaube</span></div><div><b>${neuA}</b><span>neue Konten</span></div>
+        </div>
+        <div class="st-weeks" title="aktive Personen je Woche (12 Wochen)">${weeks.map((w, i) => `<span style="height:${Math.max(4, (w / mx) * 100)}%" title="${w} aktiv"><i>${w || ""}</i></span>`).join("")}</div>
+        <p class="hint" style="margin:.2rem 0 .7rem">Aktive Personen mit eigenem Zugang je Woche, letzte 12 Wochen</p>
+        ${rows ? `<div class="st-table"><table><thead><tr><th>Person</th><th>zuletzt</th><th>Tage aktiv (30)</th><th>Fotos</th><th>neue Urlaube</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="small muted">Noch keine Nutzung mit eigenem Zugang gezählt.</p>`}
+        ${known.length ? `<h4 class="form-sub" style="margin-top:.8rem">Deine Urlaube – Aktivität der anderen</h4><ul class="plain st-trips">${known.map(([id, x]) => `<li><b>${esc(tripName(state.trips[id]))}</b> <span class="muted small">zuletzt ${ago(x.last)} · ${x.days.length} Tag${x.days.length === 1 ? "" : "e"} · ${x.f} Fotos</span></li>`).join("")}</ul>` : ""}
+        ${other ? `<p class="small muted">Dazu ${other} Urlaub${other === 1 ? "" : "e"}, in denen du nicht dabei bist (nur gezählt, nicht lesbar).</p>` : ""}
+        <p class="hint">Gezählt seit ${d.since ? esc(fmtDate(d.since)) : "heute"} – deine eigene Nutzung zählt nicht mit. Gäste mit reinem Einladungslink erscheinen nur bei den Urlauben, nicht mit Namen.</p>`;
+    }
+    return `<div class="card card-pad stack" id="adminStats">
+      <h3 class="section-title">${ICONS.users} Nutzung <span class="badge">Admin</span></h3>
+      <p class="small muted">Nur Zähler vom Zugangsdienst – keine Inhalte. Alle Nutzer_innen sehen in der App den Hinweis, dass das gezählt wird.</p>
+      ${stats.err ? `<p class="badge warn">${esc(stats.err)}</p>` : ""}
+      ${stats.loading && !d ? `<p class="small muted">Lade …</p>` : body}
+      <div class="row"><button class="btn sm" data-act="statsload" ${stats.loading ? "disabled" : ""}>${stats.loading ? "Lade …" : "Aktualisieren"}</button></div>
+    </div>`;
+  }
   async function showConnectLink(c) {
     if (!c.fp) { c.fp = await fp(c.k); C.store.save(); }
     let check = "";
@@ -1948,6 +2004,7 @@
       showConnectLink(c); return true;
     }
     if (a.dataset.act === "adminload") { loadAdmin(true); return true; }
+    if (a.dataset.act === "statsload") { loadStats(true); return true; }
     if (a.dataset.act === "mylink") { const sc = state.syncCfg; C.copyText(baseUrl() + "#connect=" + (gateRepo(sc.o, sc.r) ? scrubInvite(sc.invite) : sc.invite), "Link kopiert."); return true; }
     return false;
   }
@@ -2173,7 +2230,8 @@
         <p class="small muted">${lockedList().length} Urlaub(e) liegen im Daten-Repo, lassen sich auf diesem Gerät aber noch nicht öffnen (Kennung: ${lockedList().map((id) => esc(id.slice(0, 8))).join(", ")}). Öffne die Urlaubsplanung auf dem Gerät, auf dem du die Reise angelegt oder importiert hast, und synchronisiere dort – danach erscheint sie hier automatisch.</p>
         <div class="row"><button class="btn sm" data-act="unlock-forget">Hier nicht mehr anzeigen</button></div></div>` : ""}
       ${renderPeople()}
-      ${isAdmin() ? renderAdmin() : ""}
+      ${isAdmin() ? renderAdmin() + renderStats() : ""}
+      ${!isAdmin() && state.syncCfg ? `<div class="card card-pad"><h3 class="section-title">Datenschutz</h3><p class="small muted" style="margin:0">Alles, was du einträgst, wird auf deinem Gerät verschlüsselt – niemand außer euch Mitreisenden kann es lesen. ${STAT_NOTE}</p></div>` : ""}
       ${PL.gipfel ? PL.gipfel.settingsCards() : ""}
       ${invited.length ? `<div class="card card-pad"><h3 class="section-title">Urlaube, zu denen du eingeladen bist</h3><ul class="plain">${invited.map(([id]) => `<li>${esc(state.trips[id] ? tripName(state.trips[id]) : id)}</li>`).join("")}</ul></div>` : ""}
       <div class="card card-pad stack">

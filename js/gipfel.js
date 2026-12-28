@@ -62,7 +62,7 @@
           <li>Jeder Urlaub hat einen eigenen Schlüssel. Wer zu einem Urlaub eingeladen ist, kann nur diesen lesen – deine anderen Urlaube nicht.</li>
           <li>Dein <b>Passwort</b> schützt deinen Schlüsselbund. Es lässt sich <b>nicht zurücksetzen</b>: Ohne Passwort kommst du auf neuen Geräten nicht an deine Urlaube.</li>
           <li><b>Links sind Schlüssel.</b> Einladungs- und Verbindungslinks nur direkt verschicken (Signal, WhatsApp …), nie öffentlich posten.</li>
-          <li>Der Admin sieht nur, <i>wer</i> mit wem verbunden ist – nicht, was in euren Urlauben steht.</li>
+          <li>Der Admin sieht nur, <i>wer</i> mit wem verbunden ist, und Zähler: wann ein Gerät zuletzt synchronisiert hat und wie viele Urlaube und Fotos angelegt wurden. Das wird ausschließlich aus statistischen Gründen gezählt – Inhalte, Texte, Orte oder Fotos sieht der Admin nie.</li>
           <li>Original-Tickets trotzdem in Mail oder Wallet behalten, und Ausweis- oder Passkopien lieber nicht hochladen.</li>
         </ul>`)}
       ${sec("Etwas funktioniert nicht?", `<p>Tippe unten auf <b>„Fehler melden“</b> und beschreib kurz, was passiert ist und was du davor gemacht hast. <b>Screenshots helfen sehr</b> – am besten vom Fehler und vom Bildschirm davor.</p>

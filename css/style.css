@@ -1155,3 +1155,16 @@ blockquote cite { display: block; font-size: .8rem; color: var(--ink-3); font-st
 .gate-card p { margin: 0; }
 .jg-head .jg-ren { margin-left: .2rem; opacity: .55; vertical-align: middle; } .jg-head .jg-ren:hover { opacity: 1; }
 .jg-head .jg-auto { margin-left: .5rem; font-weight: 400; }
+
+/* ---------- Nutzung (Admin) ---------- */
+.st-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: .5rem; }
+.st-kpis div { display: grid; padding: .55rem .7rem; border-radius: 10px; background: var(--paper-2); }
+.st-kpis b { font-size: 1.4rem; } .st-kpis span { font-size: .78rem; color: var(--ink-3); }
+.st-weeks { display: flex; align-items: flex-end; gap: 4px; height: 70px; margin-top: .7rem; }
+.st-weeks span { flex: 1; background: var(--forest, #2f5d47); border-radius: 4px 4px 0 0; position: relative; min-height: 4px; }
+.st-weeks i { position: absolute; top: -1.1rem; left: 0; right: 0; text-align: center; font-size: .68rem; font-style: normal; color: var(--ink-3); }
+.st-table { overflow-x: auto; } .st-table table { width: 100%; border-collapse: collapse; font-size: .86rem; }
+.st-table th, .st-table td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.st-table th { font-weight: 600; color: var(--ink-3); font-size: .78rem; }
+.st-trips li { margin: .2rem 0; }
+.stat-note { border-left: 4px solid #6d8fb0; margin-bottom: .8rem; }
